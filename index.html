@@ -291,8 +291,30 @@ function links(v, kind){ v = clean(v); if(!v) return '';
   return `<div class="links noprint"><a href="https://www.flightradar24.com/data/${kind}/${encodeURIComponent(v.toLowerCase())}" target="_blank" rel="noopener">Otevřít na Flightradar24</a></div>`; }
 
 /* ---------- Určení letecké společnosti ---------- */
-const DIRECT = {KL:'klm', AF:'af', QS:'sw', OK:'sw'};
-const ICAO = {KLM:'KL', AFR:'AF', TVS:'QS', CSA:'OK'};
+// Provozovatelé s vlastním checklistem (IATA kód -> šablona)
+const DIRECT = {KL:'klm', AF:'af', A5:'af', QS:'sw', OK:'sw', '3Z':'sw', '6D':'sw'};
+const ICAO = {KLM:'KL', AFR:'AF', HOP:'A5', TVS:'QS', CSA:'OK', TVP:'3Z', TVQ:'6D'};
+// Codeshare partneři KLM / Air France – let může provozovat jedna z nich
+const CODESHARE = {DL:['klm','af'], KE:['klm','af'], MU:['klm','af'], AM:['klm','af'], AR:['klm','af'], SV:['klm','af'], VN:['klm','af'],
+  ME:['klm','af'], KQ:['klm','af'], UX:['klm','af'], RO:['klm','af'], SK:['klm','af'], CI:['klm','af'], GA:['klm','af'], MF:['klm','af'],
+  VS:['klm','af'], WS:['klm','af'], G3:['klm','af'], JL:['klm','af']};
+// Seznam leteckých společností (IATA kód -> název)
+const AIRLINES = {KL:'KLM', AF:'Air France', A5:'HOP!', QS:'Smartwings', OK:'Czech Airlines', '3Z':'Smartwings Poland', '6D':'Smartwings Slovakia',
+  DL:'Delta Air Lines', KE:'Korean Air', MU:'China Eastern', AM:'Aeroméxico', AR:'Aerolíneas Argentinas', SV:'Saudia', VN:'Vietnam Airlines',
+  ME:'Middle East Airlines', KQ:'Kenya Airways', UX:'Air Europa', RO:'TAROM', SK:'SAS', CI:'China Airlines', GA:'Garuda Indonesia',
+  MF:'Xiamen Airlines', VS:'Virgin Atlantic', WS:'WestJet', G3:'GOL', JL:'Japan Airlines', HV:'Transavia', TO:'Transavia France',
+  LH:'Lufthansa', OS:'Austrian', LX:'Swiss', SN:'Brussels Airlines', LO:'LOT', EN:'Air Dolomiti', WK:'Edelweiss', '2L':'Helvetic', '4Y':'Discover',
+  CL:'Lufthansa CityLine', EW:'Eurowings', DE:'Condor', X3:'TUIfly', BY:'TUI Airways', OR:'TUI fly Netherlands', TB:'TUI fly Belgium', '6B':'TUI fly Nordic',
+  BA:'British Airways', IB:'Iberia', I2:'Iberia Express', VY:'Vueling', EI:'Aer Lingus', AY:'Finnair', AZ:'ITA Airways', TP:'TAP Air Portugal',
+  A3:'Aegean', OA:'Olympic Air', TK:'Turkish Airlines', PC:'Pegasus', XQ:'SunExpress', VF:'AJet', EK:'Emirates', QR:'Qatar Airways', EY:'Etihad',
+  FZ:'flydubai', G9:'Air Arabia', WY:'Oman Air', GF:'Gulf Air', RJ:'Royal Jordanian', LY:'El Al', '6H':'Israir', IZ:'Arkia', ET:'Ethiopian',
+  MS:'EgyptAir', AT:'Royal Air Maroc', TU:'Tunisair', AH:'Air Algérie', FR:'Ryanair', RK:'Ryanair UK', U2:'easyJet', EC:'easyJet Europe',
+  DS:'easyJet Switzerland', W6:'Wizz Air', W4:'Wizz Air Malta', W9:'Wizz Air UK', DY:'Norwegian', D8:'Norwegian', LS:'Jet2', V7:'Volotea',
+  OU:'Croatia Airlines', JU:'Air Serbia', FB:'Bulgaria Air', BT:'airBaltic', LG:'Luxair', KM:'KM Malta Airlines', HY:'Uzbekistan Airways',
+  KC:'Air Astana', J2:'Azerbaijan Airlines', PS:'Ukraine International', NO:'Neos', UA:'United Airlines', AA:'American Airlines',
+  AC:'Air Canada', B6:'JetBlue', CA:'Air China', HU:'Hainan Airlines', '3U':'Sichuan Airlines', SQ:'Singapore Airlines', TG:'Thai Airways',
+  NH:'ANA', OZ:'Asiana', QF:'Qantas', LA:'LATAM', AV:'Avianca', CM:'Copa', SA:'South African', '9U':'Air Moldova', H4:'HiSky', '0B':'Blue Air'};
+const airlineName = code => AIRLINES[code] || code;
 function norm(fn){
   fn = clean(fn);
   let m = fn.match(/^([A-Z]{3})(\d+)([A-Z]?)$/);
@@ -300,7 +322,7 @@ function norm(fn){
   m = fn.match(/^([A-Z0-9]{2})(\d+)([A-Z]?)$/);
   return m ? m[1] + parseInt(m[2],10) + m[3] : fn;
 }
-const CKEY = 'acm.codeshare.v1';
+const CKEY = 'acm.codeshare.v1', LKEY = 'acm.codeshare.learned.v1';
 async function fetchCodeshare(d){
   const r = await fetch('/api/codeshare?date='+d);
   const data = await r.json().catch(()=>null);
@@ -313,11 +335,26 @@ async function codeshareMap(){
   const map = await fetchCodeshare(d);
   lsSet(CKEY, {date: d, map}); return map;
 }
+// Vrací šablonu, nebo {ask:[možnosti]} když může let provozovat víc společností
 async function resolveTpl(fn){
   const n = norm(fn), code = n.slice(0,2);
   if(DIRECT[code]) return DIRECT[code];
+  const learned = lsGet(LKEY, {}); if(learned[n]) return learned[n];
   let map = {}; try{ map = await codeshareMap(); }catch(e){}
-  const op = map[n]; return op && DIRECT[op] ? DIRECT[op] : null;
+  if(map[n] && DIRECT[map[n]]) return DIRECT[map[n]];
+  if(CODESHARE[code]) return {ask: CODESHARE[code]};
+  return null;
+}
+function chooseOperator(fn, opts){
+  return new Promise(res=>{
+    $('#qrBox').innerHTML = `<h3>${esc(fn)} – codeshare ${esc(airlineName(fn.slice(0,2)))}</h3>
+      <p class="hint" style="font-weight:400;margin:0 0 12px">Kdo let provozuje? Volbu si aplikace zapamatuje.</p>
+      ${opts.map(k=>`<button class="tpl" style="width:100%;margin-bottom:8px;min-height:52px" data-op="${k}">${TEMPLATES[k].name}</button>`).join('')}
+      <button style="width:100%;margin-bottom:8px;min-height:52px" data-op="">Jiná společnost</button>
+      <div class="row"><button data-op="cancel">Zrušit</button></div>`;
+    $('#qrModal').classList.remove('hidden');
+    $('#qrBox').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{ closeQR(); res(b.dataset.op); });
+  });
 }
 
 /* ---------- Moje lety ---------- */
@@ -342,11 +379,18 @@ async function addPlan(){
   const fn = norm($('#plFn').value), gate = clean($('#plGate').value);
   if(!fn) return toast('Zadej číslo letu');
   if(plan.some(p=>p.fn===fn)) return toast('Let '+fn+' už sleduješ');
-  toast('Zjišťuji leteckou společnost…');
-  const tpl = await resolveTpl(fn);
-  closeQR();
   const code = fn.slice(0,2);
-  const p = {id: newId(), tpl: tpl || 'g', airline: tpl ? '' : code, fn, gate, date: today('local'), raw: null, updated: Date.now()};
+  let tpl = await resolveTpl(fn);
+  closeQR();
+  if(tpl && tpl.ask){
+    const op = await chooseOperator(fn, tpl.ask);
+    if(op === 'cancel') return;
+    tpl = op || null;
+    const learned = lsGet(LKEY, {}); learned[fn] = tpl || 'g'; lsSet(LKEY, learned);
+  }
+  if(tpl === 'g') tpl = null;
+  const via = tpl && !DIRECT[code] ? airlineName(code) : '';
+  const p = {id: newId(), tpl: tpl || 'g', airline: tpl ? '' : airlineName(code), via, fn, gate, date: today('local'), raw: null, updated: Date.now()};
   plan.push(p); savePlan(); home(); toast('Let přidán');
   try{ await fetchPlan(p); home(); }catch(e){}
 }
@@ -390,7 +434,7 @@ function planCard(p){
   }
   return `<div class="fc">
     <div class="l1"><span class="badge">${esc(p.airline || TEMPLATES[p.tpl].name)}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
-    ${l2}
+    ${p.via ? `<div class="l3">codeshare ${esc(p.via)}</div>` : ''}${l2}
     <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
   </div>`;
 }
