@@ -189,7 +189,9 @@ TEMPLATES.g = {name:'Vlastní checklist', sub:'Checklist A/C', tz:'local', konf:
 ]};
 TEMPLATES.g1 = {name:'Jiná společnost', sub:'Checklist A/C', tz:'local', konf:false, standPos:false, generic:true, acts:PRULET_ACTS};
 TEMPLATES.g2 = {name:'Jiná společnost', sub:'Checklist A/C', tz:'utc', konf:false, standPos:true, generic:true, acts:TEMPLATES.sw.acts};
-const recName = r => TEMPLATES[r.tpl].generic ? (r.f.airline || 'Vlastní checklist') : TEMPLATES[r.tpl].name;
+const recName = r => TEMPLATES[r.tpl].generic ? (r.f.airline || 'Jiná společnost') : TEMPLATES[r.tpl].name;
+TEMPLATES.g.name = 'Jiná společnost';
+['klm','af','sw'].forEach(k=>{ TEMPLATES[k].acts = TEMPLATES.g.acts; TEMPLATES[k].standPos = true; TEMPLATES[k].konf = false; });
 const ARR = [['arrDate','Datum','date'],['arrFlight','Číslo letu','text'],['arrDest','Destinace','text'],['sta','STA','time'],['landing','Landing time','time'],['block','Block time (vypnutí motorů)','time']];
 const DEP = [['depDate','Datum','date'],['depFlight','Číslo letu','text'],['depDest','Destinace','text'],['std','STD','time'],['offblock','Off block time','time'],['takeoff','Take off time','time']];
 const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = 5;
@@ -341,10 +343,9 @@ async function addPlan(){
   if(plan.some(p=>p.fn===fn)) return toast('Let '+fn+' už sleduješ');
   toast('Zjišťuji leteckou společnost…');
   const tpl = await resolveTpl(fn);
-  if(!tpl) return toast('Let '+fn+' neprovozuje KLM, Air France ani Smartwings – použij Vlastní checklist');
   closeQR();
-  const code = fn.slice(0,2), via = DIRECT[code] ? '' : TEMPLATES[tpl].name;
-  const p = {id: newId(), tpl, via, fn, gate, date: today('local'), raw: null, updated: Date.now()};
+  const code = fn.slice(0,2);
+  const p = {id: newId(), tpl: tpl || 'g', airline: tpl ? '' : code, fn, gate, date: today('local'), raw: null, updated: Date.now()};
   plan.push(p); savePlan(); home(); toast('Let přidán');
   try{ await fetchPlan(p); home(); }catch(e){}
 }
@@ -369,10 +370,10 @@ function planToRec(id){
   const p = plan.find(x=>x.id===id); if(!p) return;
   const ex = db.find(r=>r.planId===id); if(ex) return openRec(ex.id);
   const r = newRec(p.tpl, p.id); cur = r;
-  const arr = p.raw ? isArr(p.raw) : true;
-  r.f[arr?'arrDate':'depDate'] = p.date; filled = 0;
-  if(p.raw){ arr ? fillArr(p.raw) : fillDep(p.raw); } else r.f[arr?'arrFlight':'depFlight'] = p.fn;
-  r.f.gate = p.gate || (p.raw ? ((arr ? p.raw.arrival : p.raw.departure) || {}).gate || '' : '');
+  r.f.depDate = p.date; r.f.depFlight = p.fn; filled = 0;
+  if(p.airline) r.f.airline = p.airline;
+  if(p.raw && isDep(p.raw)) fillDep(p.raw);
+  r.f.gate = p.gate || (p.raw && isDep(p.raw) ? (p.raw.departure||{}).gate || '' : '');
   save(); openRec(r.id);
 }
 
@@ -387,13 +388,13 @@ function planCard(p){
     l2 = `<div class="l2"><b>${arr?'Přílet z':'Odlet do'} ${esc((other.airport||{}).iata||'?')}</b> · ${arr?'STA':'STD'} <b>${hm(side.scheduledTime, tz)||'–'}</b>${tz==='utc'?' UTC':''}</div>`;
   }
   return `<div class="fc">
-    <div class="l1"><span class="badge">${TEMPLATES[p.tpl].name}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
+    <div class="l1"><span class="badge">${esc(p.airline || TEMPLATES[p.tpl].name)}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
     ${l2}
     <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
   </div>`;
 }
 function recCard(r, done){
-  const t = TEMPLATES[r.tpl], fn = r.f.arrFlight || r.f.depFlight || 'Bez čísla letu';
+  const t = TEMPLATES[r.tpl], fn = r.f.depFlight || r.f.arrFlight || 'Bez čísla letu';
   const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,t.tz).split(' ').slice(1).join(' ')}</span>` : '';
   return `<div class="fc">
     <div class="l1"><span class="badge">${esc(recName(r))}</span><span class="num">${esc(fn)}</span>${st}</div>
@@ -411,7 +412,6 @@ function home(){
   const done = db.filter(locked).sort((a,b)=>(b.closed||b.updated)-(a.closed||a.updated));
   $('#app').innerHTML = `
     ${act.length < MAX_PLAN ? '<button class="pri" style="width:100%;min-height:54px;font-size:17px;margin-bottom:10px" onclick="openAdd()">Přidat let</button>' : ''}
-    <button style="width:100%;min-height:50px" onclick="openCustom()">Vlastní checklist</button>
     ${act.length || openCustom.length ? `<div class="sec">Nadcházející lety</div>${act.map(planCard).join('')}${openCustom.map(r=>recCard(r,false)).join('')}` : ''}
     ${done.length ? `<div class="sec"><span style="flex:1">Ukončené lety</span><button class="mini" style="background:#e7f0fd;color:var(--acc)" onclick="shareAll()">Sdílet vše</button></div>${done.map(r=>recCard(r,true)).join('')}
       <p class="hint" style="text-align:center">Ukončené lety se o půlnoci automaticky smažou.</p>` : ''}`;
@@ -655,7 +655,7 @@ function sheet(r){
     return `<tr>${td(e(a.l))}${td(e(v.s),'text-align:center;font-weight:700')}${td(a.noEnd?dash:e(v.e),'text-align:center;font-weight:700')}${td(note.join(' · '),'font-size:10px')}</tr>`; }).join('');
   return `<div style="width:718px;padding:14px 16px;background:#fff;color:#000;font:12px/1.25 Arial,Helvetica,sans-serif">
     <table style="width:100%;border-collapse:collapse"><tr>
-      <td style="font-size:22px;font-weight:800;letter-spacing:.5px">${t.union ? '' : e(recName(r))}</td>
+      <td style="font-size:22px;font-weight:800;letter-spacing:.5px">${t.union ? e(f.airline||'') : e(recName(r))}</td>
       <td style="text-align:right"><div style="font-size:16px;font-weight:800">CHECKLIST A/C</div>
       ${t.union ? '' : `<div style="font-weight:700;margin-top:2px">${t.tz==='utc'?'Všechny časy jsou v UTC':'Vyplňovat v místním čase - local time'}</div>`}</td></tr></table>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
