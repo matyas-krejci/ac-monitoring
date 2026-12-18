@@ -328,14 +328,15 @@ function customRec(tpl){ closeQR(); const r = newRec(tpl); openRec(r.id); }
 function openAdd(){
   if(activePlan().length >= MAX_PLAN) return;
   $('#qrBox').innerHTML = `<h3>Přidat let</h3>
-    <label class="f">Číslo letu<input id="plFn" autocapitalize="characters" onkeydown="if(event.key==='Enter')addPlan()"></label>
+    <div class="grid"><label class="f">Číslo letu<input id="plFn" autocapitalize="characters"></label>
+    <label class="f">Gate<input id="plGate" autocapitalize="characters" onkeydown="if(event.key==='Enter')addPlan()"></label></div>
     <div class="row" style="margin-top:12px"><button onclick="closeQR()">Zrušit</button><button class="pri" onclick="addPlan()">Přidat let</button></div>`;
   $('#qrModal').classList.remove('hidden');
   setTimeout(()=>$('#plFn').focus(), 50);
 }
 async function addPlan(){
   if(activePlan().length >= MAX_PLAN) return;
-  const fn = norm($('#plFn').value);
+  const fn = norm($('#plFn').value), gate = clean($('#plGate').value);
   if(!fn) return toast('Zadej číslo letu');
   if(plan.some(p=>p.fn===fn)) return toast('Let '+fn+' už sleduješ');
   toast('Zjišťuji leteckou společnost…');
@@ -343,10 +344,9 @@ async function addPlan(){
   if(!tpl) return toast('Let '+fn+' neprovozuje KLM, Air France ani Smartwings – použij Vlastní checklist');
   closeQR();
   const code = fn.slice(0,2), via = DIRECT[code] ? '' : TEMPLATES[tpl].name;
-  const p = {id: newId(), tpl, via, fn, date: today('local'), raw: null, updated: Date.now()};
-  plan.push(p); savePlan(); home();
-  toast('Hledám '+fn+'…');
-  try{ await fetchPlan(p); home(); toast('Let přidán'); }catch(e){ toast(e.message); }
+  const p = {id: newId(), tpl, via, fn, gate, date: today('local'), raw: null, updated: Date.now()};
+  plan.push(p); savePlan(); home(); toast('Let přidán');
+  try{ await fetchPlan(p); home(); }catch(e){}
 }
 async function refreshPlan(id){
   const p = plan.find(x=>x.id===id); if(!p) return;
@@ -364,6 +364,7 @@ function planToRec(id){
   const arr = p.raw ? isArr(p.raw) : true;
   r.f[arr?'arrDate':'depDate'] = p.date; filled = 0;
   if(p.raw){ arr ? fillArr(p.raw) : fillDep(p.raw); } else r.f[arr?'arrFlight':'depFlight'] = p.fn;
+  r.f.gate = p.gate || (p.raw ? ((arr ? p.raw.arrival : p.raw.departure) || {}).gate || '' : '');
   save(); openRec(r.id);
 }
 
@@ -371,16 +372,16 @@ function planToRec(id){
 function activePlan(){ return plan.filter(p=>{ const r = db.find(x=>x.planId===p.id); return !(r && locked(r)); }); }
 function planCard(p){
   const f = p.raw, tz = TEMPLATES[p.tpl].tz;
-  let l2 = '<span class="hint">Bez údajů – stiskni ↻</span>', gate = '';
+  let l2 = '', g = p.gate || '';
   if(f){
     const arr = isArr(f), side = arr ? f.arrival||{} : f.departure||{}, other = arr ? f.departure||{} : f.arrival||{};
-    gate = side.gate ? `<span class="bigate">Gate ${esc(side.gate)}</span>` : '';
-    l2 = `<b>${arr?'Přílet z':'Odlet do'} ${esc((other.airport||{}).iata||'?')}</b> · ${arr?'STA':'STD'} <b>${hm(side.scheduledTime, tz)||'–'}</b>${tz==='utc'?' UTC':''}`;
+    if(!g && side.gate) g = side.gate;
+    l2 = `<div class="l2"><b>${arr?'Přílet z':'Odlet do'} ${esc((other.airport||{}).iata||'?')}</b> · ${arr?'STA':'STD'} <b>${hm(side.scheduledTime, tz)||'–'}</b>${tz==='utc'?' UTC':''}</div>`;
   }
   return `<div class="fc">
-    <div class="l1"><span class="badge">${TEMPLATES[p.tpl].name}</span><span class="num">${esc(p.fn)}</span>${gate}</div>
-    <div class="l2">${l2}</div>
-    <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon" title="Aktualizovat" onclick="refreshPlan('${p.id}')">↻</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
+    <div class="l1"><span class="badge">${TEMPLATES[p.tpl].name}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
+    ${l2}
+    <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
   </div>`;
 }
 function recCard(r, done){
@@ -444,6 +445,7 @@ function openRec(id){
         ${t.generic?`<label class="f">Letecká společnost<input data-k="f.airline" value="${esc(r.f.airline)}"></label>`:''}
         <label class="f">Imatrikulace<input data-k="f.imat" value="${esc(r.f.imat)}" autocapitalize="characters"></label>
         ${t.konf?`<label class="f">Konfigurace<input data-k="f.konf" value="${esc(r.f.konf)}"></label>`:''}
+        <label class="f">Gate<input data-k="f.gate" value="${esc(r.f.gate)}" autocapitalize="characters"></label>
         <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" autocapitalize="characters"></label>
         ${t.standPos?`<label class="f">Přistavení A/C na stojánku${tf('f.standPos', r.f.standPos)}</label>`:''}
       </div>
@@ -481,7 +483,8 @@ function openRec(id){
 }
 function setVal(path, val){
   const p = path.split('.');
-  if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val); } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
+  if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val);
+    if(p[1]==='gate' && cur.planId){ const pl = plan.find(x=>x.id===cur.planId); if(pl){ pl.gate = clean(val); savePlan(); } } } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
   cur.updated = Date.now(); save();
 }
 document.addEventListener('input', e=>{
@@ -648,8 +651,8 @@ function sheet(r){
       <td style="text-align:right"><div style="font-size:16px;font-weight:800">CHECKLIST A/C</div>
       ${t.union ? '' : `<div style="font-weight:700;margin-top:2px">${t.tz==='utc'?'Všechny časy jsou v UTC':'Vyplňovat v místním čase - local time'}</div>`}</td></tr></table>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
-      ${t.generic?th('Letecká společnost'):''}${th('Imatrikulace')}${t.konf?th('Konfigurace'):''}${th('Stojánka')}${t.standPos?th('Přistavení A/C na stojánku'):''}</tr><tr>
-      ${t.generic?td(e(f.airline),'text-align:center;font-weight:700'):''}${td(e(f.imat),'text-align:center;font-weight:700')}${t.konf?td(e(f.konf),'text-align:center'):''}${td(e(f.stoj),'text-align:center;font-weight:700')}${t.standPos?td(e(f.standPos),'text-align:center'):''}</tr></table>
+      ${t.generic?th('Letecká společnost'):''}${th('Imatrikulace')}${t.konf?th('Konfigurace'):''}${th('Gate')}${th('Stojánka')}${t.standPos?th('Přistavení A/C na stojánku'):''}</tr><tr>
+      ${t.generic?td(e(f.airline),'text-align:center;font-weight:700'):''}${td(e(f.imat),'text-align:center;font-weight:700')}${t.konf?td(e(f.konf),'text-align:center'):''}${td(e(f.gate),'text-align:center;font-weight:700')}${td(e(f.stoj),'text-align:center;font-weight:700')}${t.standPos?td(e(f.standPos),'text-align:center'):''}</tr></table>
     ${flight('PŘÍLET', ARR)}${flight('ODLET', DEP)}
     <table style="width:100%;border-collapse:collapse;margin-top:8px">
       <tr>${th('Činnosti','38%')}${th('Začátek','11%')}${th('Konec','11%')}${th('Poznámky')}</tr>${acts}</table>
@@ -664,12 +667,12 @@ async function exportPDF(){
   toast('Připravuji PDF…');
   const name = `checklist_${cur.tpl}_${clean(cur.f.arrFlight||cur.f.depFlight)||'let'}_${cur.day}.pdf`;
   const box = document.createElement('div');
-  box.style.cssText = 'position:absolute;left:-10000px;top:0;width:750px;background:#fff';
+  box.style.cssText = 'position:fixed;left:0;top:0;width:750px;background:#fff;z-index:-1;pointer-events:none';
   box.innerHTML = sheet(cur); document.body.appendChild(box);
   try{
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', ()=>window.html2pdf);
     await html2pdf().set({margin:[8,8,8,8], filename:name, image:{type:'jpeg',quality:0.97},
-      html2canvas:{scale:2, scrollX:0, scrollY:0, windowWidth:750, backgroundColor:'#ffffff'},
+      html2canvas:{scale:2, scrollX:0, scrollY:0, x:0, y:0, width:750, windowWidth:750, backgroundColor:'#ffffff'},
       jsPDF:{unit:'mm', format:'a4', orientation:'portrait'}, pagebreak:{mode:'avoid-all'}}).from(box.firstElementChild).save();
     toast('PDF staženo');
   }catch(err){ toast('PDF se nepodařilo vytvořit'); }
