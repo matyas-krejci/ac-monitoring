@@ -353,9 +353,17 @@ async function refreshPlan(id){
   toast('Aktualizuji '+p.fn+'…');
   try{ await fetchPlan(p); home(); toast('Aktualizováno'); }catch(e){ toast(e.message); }
 }
+async function delOpenRec(id){
+  const r = db.find(x=>x.id===id); if(!r) return;
+  if(!(await ask(`Opravdu odebrat let ${r.f.arrFlight||r.f.depFlight||''}? Rozpracovaný checklist se smaže.`,'Odebrat'))) return;
+  db = db.filter(x=>x.id!==id); save(); home(); toast('Let odebrán');
+}
 async function delPlan(id){
-  if(!(await ask('Odebrat let ze sledování?','Odebrat'))) return;
-  plan = plan.filter(x=>x.id!==id); savePlan(); home();
+  const p = plan.find(x=>x.id===id), r = db.find(x=>x.planId===id && !locked(x));
+  if(!(await ask(`Opravdu odebrat let ${p?p.fn:''}?${r?' Rozpracovaný checklist se smaže.':''}`,'Odebrat'))) return;
+  plan = plan.filter(x=>x.id!==id); savePlan();
+  if(r){ db = db.filter(x=>x!==r); save(); }
+  home(); toast('Let odebrán');
 }
 function planToRec(id){
   const p = plan.find(x=>x.id===id); if(!p) return;
@@ -389,7 +397,7 @@ function recCard(r, done){
   const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,t.tz).split(' ').slice(1).join(' ')}</span>` : '';
   return `<div class="fc">
     <div class="l1"><span class="badge">${esc(recName(r))}</span><span class="num">${esc(fn)}</span>${st}</div>
-    <div class="acts"><button class="pri" onclick="openRec('${r.id}')">Checklist</button>${done?`<button class="icon" onclick="showQR(['${r.id}'])">QR</button>`:''}</div>
+    <div class="acts"><button class="pri" onclick="openRec('${r.id}')">Checklist</button>${done?`<button class="icon" onclick="showQR(['${r.id}'])">QR</button>`:`<button class="icon danger" title="Odebrat" onclick="delOpenRec('${r.id}')">✕</button>`}</div>
   </div>`;
 }
 function home(){
