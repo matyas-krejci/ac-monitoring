@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00396b">
+<link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.min.css">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>A/C Monitoring</title>
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#14202e;--mut:#62707f;--line:#d6dde6;--pri:#0f2a4a;--acc:#1d6fd8;--ok:#1f9d55;--warn:#d97706;--bad:#c0392b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .tz{font-size:12px;background:rgba(255,255,255,.15);padding:3px 8px;border-radius:99px}
+main{max-width:1100px;margin:0 auto;padding:12px 12px 120px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
+@media(min-width:700px){.grid.g3{grid-template-columns:repeat(3,1fr)}.grid.g6{grid-template-columns:repeat(6,1fr)}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);font-weight:600}
+input,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;width:100%;min-height:44px}
+input:focus,textarea:focus{outline:2px solid var(--acc);border-color:transparent}
+input:disabled,textarea:disabled{background:#f6f8fa;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}
+textarea{min-height:70px;resize:vertical}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;background:#e3e9f1;color:var(--ink);font-weight:600}
+button.pri{background:var(--acc);color:#fff}
+button.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)}
+button.danger{background:#fde8e6;color:var(--bad)}
+.tfield{display:flex;gap:6px}
+.tfield input{flex:1;min-width:0}
+.tfield button{padding:0 10px;font-size:13px;background:#e7f0fd;color:var(--acc);white-space:nowrap}
+.tfield.filled input{background:#effaf3;border-color:#bfe6cd}
+.lk{background:#0f2a4a!important;color:#fff!important}
+.na{display:flex;align-items:center;justify-content:center;min-height:44px;color:#b3bcc7;letter-spacing:.2em;border:1px dashed var(--line);border-radius:10px;font-size:13px}
+.act{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.act:first-of-type{border-top:0}
+.act > *,.grid > *{min-width:0}
+.tfield input[type=time]{padding:10px 6px}
+.act .name{grid-column:1/-1;font-weight:700;display:flex;align-items:center;gap:8px}
+.act .name .dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+.act.done .name .dot{background:var(--ok)}.act.run .name .dot{background:var(--warn)}
+.act .note{grid-column:1/-1}
+.act .extra{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sub{font-size:11px;color:var(--mut);font-weight:600;margin-bottom:3px}
+@media(min-width:900px){.act{grid-template-columns:2.2fr 1.3fr 1.3fr 2.2fr;align-items:end}.act .name{grid-column:auto;align-self:center}.act .note{grid-column:auto}.act .extra{grid-column:2/4}}
+.progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}.progress i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+.rec{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.rec:first-of-type{border-top:0}
+.rec .main{flex:1;min-width:0;cursor:pointer}
+.rec .big{font-weight:700}.rec .small{font-size:13px;color:var(--mut)}
+.rec .qrb{min-height:40px;padding:0 14px;background:#e7f0fd;color:var(--acc)}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:#e7f0fd;color:var(--acc);white-space:nowrap}
+.badge.end{background:#e3f6ea;color:var(--ok)}.badge.in{background:#f1e8fd;color:#7b3fd1}
+.empty{color:var(--mut);text-align:center;padding:24px 10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{flex:1;min-width:90px;background:#f4f7fb;border:1px solid var(--line)}
+.chips button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.pf{border-top:1px solid var(--line);padding:12px 0}.pf:first-child{border-top:0}
+.pf .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pf .fn{font-weight:800;font-size:17px}
+.pf .det{font-size:14px;margin-top:4px}.pf .det b{font-weight:700}
+.pf .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.pf .acts button{flex:1;min-height:40px;padding:8px 10px;font-size:14px}
+.gate{background:#fff1c2;color:#7a5400;font-weight:800;padding:2px 8px;border-radius:6px}
+.info{font-size:13px;color:var(--mut);margin-top:8px}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.links a{font-size:13px;color:var(--acc);font-weight:600;text-decoration:none;background:#e7f0fd;padding:6px 10px;border-radius:99px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;z-index:5}
+.bar button{flex:1;max-width:200px}
+.sig{border:1px solid var(--line);border-radius:10px;width:100%;height:140px;touch-action:none;background:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--mut)}
+.endbtn{width:100%;min-height:54px;font-size:17px;background:var(--bad);color:#fff}
+.closed{background:#e3f6ea;border:1px solid #bfe6cd;color:#14532d;font-weight:600}
+.closed b{font-size:18px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14202e;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.modal{position:fixed;inset:0;background:rgba(10,20,35,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+.modal .box{background:#fff;border-radius:16px;padding:18px;max-width:400px;width:100%;max-height:90vh;overflow:auto}
+.modal p{margin:0 0 16px;font-weight:600}.modal .row button{flex:1}
+.modal h3{margin:0 0 10px;font-size:17px}
+.qr{background:#fff;padding:6px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+.qr svg{width:100%;height:auto;display:block}
+.modal textarea{font-size:12px;min-height:90px;margin-bottom:10px}
+.act.skip{padding:8px 0}.act.skip > :not(.name){display:none}.act.skip .name{color:var(--mut);font-weight:600}
+.act.skip .name .dot{background:#b3bcc7}
+.mini{min-height:32px;padding:4px 10px;font-size:12px;background:#f1f4f8;color:var(--mut);font-weight:600}
+.okbtn{width:100%;background:#f4f7fb;border:1px dashed var(--line);color:var(--mut)}.okbtn.on{background:#effaf3;border:1px solid #bfe6cd;color:var(--ok)}
+.note-i{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;width:100%;min-height:44px;color:var(--ink)}
+input,textarea,select{font-size:16px!important}
+.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;margin:18px 4px 8px;display:flex;align-items:center;gap:8px}
+.fc{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.fc .l1{display:flex;align-items:center;gap:8px}.fc .num{font-size:22px;font-weight:800;flex:1}
+.fc .bigate{font-size:20px;font-weight:800;background:#fff1c2;color:#7a5400;padding:4px 10px;border-radius:8px}
+.fc .l2{margin-top:6px;font-size:15px}.fc .l3{margin-top:2px;font-size:13px;color:var(--mut)}
+.fc .acts{display:flex;gap:8px;margin-top:12px}.fc .acts .pri{flex:1}
+.fc .icon{min-width:48px;padding:0 12px;font-size:18px}
+.warnst{color:var(--bad);font-weight:700}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+.runlbl{display:none;font-size:12px;font-weight:700;color:#fff;background:var(--warn);padding:2px 8px;border-radius:99px;margin-left:auto}
+.act.run .runlbl{display:inline-block}
+.act.miss .runlbl{display:inline-block;background:var(--bad)}
+.single{grid-column:1/-1}
+textarea.req{border-color:var(--bad);background:#fff5f4}
+.hidden{display:none!important}
+body.locked .tfield button,body.locked .noedit{display:none!important}
+body.locked .sig{pointer-events:none}
+body.pdf .noprint,body.pdf .tfield button,body.pdf .progress,body.pdf .noedit{display:none!important}
+body.pdf .card{box-shadow:none;border:1px solid #bbb}
+@media print{header,.bar,.noprint,.tfield button,.noedit{display:none!important}body{background:#fff}main{padding:0}.card{box-shadow:none;border:1px solid #999;break-inside:avoid}input,textarea{border:0;padding:2px;min-height:0}}
+
+/* ===== Redesign – styl inspirovaný letištní navigací ===== */
+:root{--bg:#f2f5f8;--card:#fff;--ink:#14263a;--mut:#5f6b78;--line:#dfe5ec;--pri:#00396b;--acc:#007dad;--ok:#1a8a4a;--warn:#e08a00;--bad:#c62828}
+html,body{font-family:"Inter Variable",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg)}
+header{background:var(--pri);border-bottom:4px solid var(--acc);padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:14px}
+header h1{font-weight:600;letter-spacing:.2px}
+header .tz{background:var(--acc);font-weight:600}
+button{border-radius:100px;font-weight:600}
+button.pri{background:var(--pri)}
+button.pri:active{background:var(--acc)}
+button.ghost{border-color:rgba(255,255,255,.5)}
+input,textarea,select{border-radius:8px;border-color:#cfd8e2}
+input:focus,textarea:focus{outline-color:var(--acc)}
+.card,.fc{border-radius:10px;box-shadow:0 2px 8px rgba(0,57,107,.08);border:1px solid #e6ebf1}
+.card h2{color:var(--pri);text-transform:none;letter-spacing:0;font-size:17px;font-weight:700}
+.sec{color:var(--pri);text-transform:none;letter-spacing:0;font-size:18px;font-weight:700;margin:22px 4px 10px}
+.sec::before{content:"";width:4px;height:18px;background:var(--acc);border-radius:2px}
+.tfield button{background:#e5f3f9;color:var(--acc);border-radius:8px}
+.tfield.filled input{background:#eef7fb;border-color:#a9d6ea}
+.fc .num{color:var(--pri);font-size:24px;letter-spacing:.5px}
+.fc .bigate{background:var(--pri);color:#fff;border-radius:6px;font-size:18px;padding:6px 12px;letter-spacing:.5px}
+.fc .l2{color:var(--ink)}
+.badge{background:#e5f3f9;color:var(--acc);border-radius:100px}
+.badge.end{background:#e6f4ec;color:var(--ok)}
+.fc .icon{border-radius:100px}
+.act .name .dot{width:12px;height:12px}
+.act.done .name .dot{background:var(--acc)}
+.runlbl{background:var(--warn)}
+.bar{border-top:1px solid #e6ebf1;box-shadow:0 -2px 10px rgba(0,57,107,.06)}
+.bar button{background:#eef2f6;color:var(--pri)}
+.bar button.danger{background:#fdecec;color:var(--bad)}
+.endbtn{background:var(--pri);border-radius:100px}
+.endbtn:active{background:var(--bad)}
+.closed{background:#e6f4ec;border-color:#b7dfc6}
+.modal .box{border-radius:14px;border-top:5px solid var(--acc)}
+.toast{background:var(--pri)}
+</style>
+</head>
+<body>
+<header>
+  <button class="ghost hidden" id="backBtn" aria-label="Zpět">‹ Zpět</button>
+  <h1 id="title">A/C Monitoring</h1>
+  <span class="tz hidden" id="tzBadge"></span>
+</header>
+<main id="app"></main>
+<div class="bar hidden" id="bar">
+  <button onclick="showQR([cur.id])">QR</button>
+  <button onclick="exportPDF()">PDF</button>
+  <button class="danger" onclick="delRec()">Smazat</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal hidden" id="modal"><div class="box"><p id="mMsg"></p><div class="row"><button id="mNo">Zrušit</button><button class="pri" id="mOk">Ano</button></div></div></div>
+<div class="modal hidden" id="qrModal"><div class="box" id="qrBox"></div></div>
+
+<script>
+/* ---------- Šablony ---------- */
+const PRULET_ACTS = [
+  {id:'most', l:'Přistavení nástupního mostu', note:'Bus Letiště Praha'},
+  {id:'vystup', l:'Výstup cestujících'},
+  {id:'vyklad', l:'Vyložení nákladu z A/C'},
+  {id:'wc', l:'Obsluha WC a vody'},
+  {id:'uklid', l:'Úklid a výbava kabiny'},
+  {id:'catering', l:'Catering'},
+  {id:'lph', l:'Plnění LPH'},
+  {id:'naklad', l:'Naložení nákladu'},
+  {id:'souhlas', l:'Souhlas k nástupu cestujících', noEnd:true},
+  {id:'loadsheet', l:'Předání Loadsheetu', noEnd:true, note:'ACARS systém'},
+  {id:'nastup', l:'Nástup cestujících'},
+  {id:'odstav', l:'Odstavení nástupního mostu / schodů', noEnd:true},
+  {id:'pbjizda', l:'Příjezd vozu Push-back'},
+  {id:'pbzap', l:'Zapojení vozu Push-back – A/C'},
+  {id:'tobt', l:'Čas TOBT / SLOT', noEnd:true}
+];
+const TEMPLATES = {
+  klm: {name:'KLM', sub:'Checklist A/C', tz:'local', konf:false, standPos:false, acts:PRULET_ACTS},
+  af: {name:'Air France', sub:'Checklist A/C', tz:'local', konf:false, standPos:false, acts:PRULET_ACTS},
+  sw: {name:'Smartwings', sub:'Checklist A/C', tz:'utc', konf:false, standPos:true, acts:[
+    {id:'priprava', l:'Příprava na linku', noEnd:true},
+    {id:'most', l:'Přistavení nástupního mostu', noEnd:true, note:'Bus Letiště Praha'},
+    {id:'vystup', l:'Výstup cestujících'},
+    {id:'vyklad', l:'Vyložení nákladu z A/C'},
+    {id:'wc', l:'Obsluha WC a vody'},
+    {id:'uklid', l:'Úklid a výbava kabiny'},
+    {id:'catering', l:'Catering'},
+    {id:'lph', l:'Plnění LPH'},
+    {id:'naklad', l:'Naložení nákladu'},
+    {id:'pruvodci', l:'Nástup palubních průvodčí', noEnd:true},
+    {id:'letci', l:'Nástup výkonných letců', noEnd:true},
+    {id:'souhlas', l:'Souhlas k nástupu cestujících', noEnd:true},
+    {id:'loadsheet', l:'Předání Loadsheetu', noEnd:true},
+    {id:'nastup', l:'Nástup cestujících'},
+    {id:'odstav', l:'Odstavení schodů / nást. mostu', noEnd:true},
+    {id:'pbjizda', l:'Příjezd vozu Push-back'},
+    {id:'pbzap', l:'Zapojení vozu Push-back – A/C'},
+    {id:'tobt', l:'Čas TOBT / SLOT', noEnd:true}
+  ]}
+};
+TEMPLATES.g = {name:'Vlastní checklist', sub:'Checklist A/C', tz:'local', konf:false, standPos:true, generic:true, union:true, acts:[
+  {id:'priprava', l:'Příprava na linku', noEnd:true},
+  {id:'most', l:'Přistavení nástupního mostu'},
+  {id:'vystup', l:'Výstup cestujících'},
+  {id:'vyklad', l:'Vyložení nákladu z A/C'},
+  {id:'wc', l:'Obsluha WC a vody'},
+  {id:'uklid', l:'Úklid a výbava kabiny'},
+  {id:'catering', l:'Catering'},
+  {id:'lph', l:'Plnění LPH'},
+  {id:'naklad', l:'Naložení nákladu'},
+  {id:'pruvodci', l:'Nástup palubních průvodčí', noEnd:true},
+  {id:'letci', l:'Nástup výkonných letců', noEnd:true},
+  {id:'souhlas', l:'Souhlas k nástupu cestujících', noEnd:true},
+  {id:'loadsheet', l:'Předání Loadsheetu', noEnd:true},
+  {id:'nastup', l:'Nástup cestujících'},
+  {id:'odstav', l:'Odstavení nástupního mostu / schodů', noEnd:true},
+  {id:'pbjizda', l:'Příjezd vozu Push-back'},
+  {id:'pbzap', l:'Zapojení vozu Push-back – A/C'},
+  {id:'tobt', l:'Čas TOBT / SLOT', noEnd:true}
+]};
+TEMPLATES.g1 = {name:'Jiná společnost', sub:'Checklist A/C', tz:'local', konf:false, standPos:false, generic:true, acts:PRULET_ACTS};
+TEMPLATES.g2 = {name:'Jiná společnost', sub:'Checklist A/C', tz:'utc', konf:false, standPos:true, generic:true, acts:TEMPLATES.sw.acts};
+const recName = r => TEMPLATES[r.tpl].generic ? (r.f.airline || 'Jiná společnost') : TEMPLATES[r.tpl].name;
+TEMPLATES.g.name = 'Jiná společnost';
+['klm','af','sw'].forEach(k=>{ TEMPLATES[k].acts = TEMPLATES.g.acts; TEMPLATES[k].standPos = true; TEMPLATES[k].konf = false; });
+const ARR = [['arrDate','Datum','date'],['arrFlight','Číslo letu','text'],['arrDest','Destinace','text'],['sta','STA','time'],['landing','Landing time','time'],['block','Block time (vypnutí motorů)','time']];
+const DEP = [['depDate','Datum','date'],['depFlight','Číslo letu','text'],['depDest','Destinace','text'],['std','STD','time'],['offblock','Off block time','time'],['takeoff','Take off time','time']];
+const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = Infinity;
+
+/* ---------- Pomocné ---------- */
+function lsGet(k, d){ try{ return JSON.parse(localStorage.getItem(k)) || d; }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+let db = lsGet(KEY, []), plan = lsGet(PKEY, []), cur = null, planAir = 'klm', filled = 0;
+const save = () => lsSet(KEY, db), savePlan = () => lsSet(PKEY, plan);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const clean = s => String(s||'').toUpperCase().replace(/\s+/g,'');
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const locked = r => !!(r && (r.closed || r.shared));
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),1800); }
+function nowTime(tz){ const d=new Date(); return tz==='utc' ? pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()) : pad(d.getHours())+':'+pad(d.getMinutes()); }
+function today(tz){ const d=new Date(); return tz==='utc' ? d.toISOString().slice(0,10) : d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function stamp(ts, tz){ const d=new Date(ts); return tz==='utc'
+  ? pad(d.getUTCDate())+'.'+pad(d.getUTCMonth()+1)+'. '+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+' UTC'
+  : pad(d.getDate())+'.'+pad(d.getMonth()+1)+'. '+pad(d.getHours())+':'+pad(d.getMinutes()); }
+function ask(msg, ok){
+  return new Promise(res=>{
+    const m=$('#modal'); $('#mMsg').textContent=msg; $('#mOk').textContent=ok||'Ano'; m.classList.remove('hidden');
+    const end=v=>{ m.classList.add('hidden'); $('#mOk').onclick=$('#mNo').onclick=null; res(v); };
+    $('#mOk').onclick=()=>end(true); $('#mNo').onclick=()=>end(false);
+  });
+}
+function clearHash(){ try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){ try{ if(location.hash) location.hash = ''; }catch(_){} } }
+function loadScript(src, test){ return new Promise((ok,ko)=>{ if(test()) return ok(); const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=ko; document.head.appendChild(s); }); }
+
+/* ---------- Mazání o půlnoci ---------- */
+function purge(){
+  const d = today('local'), n = db.length, m = plan.length;
+  db = db.filter(r => r.day === d); plan = plan.filter(p => p.date === d);
+  if(plan.length !== m) savePlan();
+  if(db.length !== n){ save(); return true; }
+  return plan.length !== m;
+}
+setInterval(()=>{
+  const c = lsGet(CKEY, null); if(c && c.date !== today('local')) codeshareMap().catch(()=>{});
+  if(purge()){ if(!cur || !db.includes(cur)) home(); }
+}, 60000);
+
+/* ---------- Dohledání údajů (AeroDataBox přes /api/lookup) ---------- */
+async function api(params){
+  let res;
+  try{ res = await fetch('/api/lookup?'+new URLSearchParams(params)); }catch(e){ throw new Error('Dohledávání funguje až na webu (Vercel)'); }
+  const data = await res.json().catch(()=>null);
+  if(!res.ok) throw new Error((data&&data.error) || 'Dohledávání funguje až na webu (Vercel)');
+  return Array.isArray(data) ? data : [];
+}
+function hm(t, tz){ if(!t) return ''; const s = (tz||TEMPLATES[cur.tpl].tz)==='utc' ? t.utc : t.local; const m = s && s.match(/(\d{2}):(\d{2})/); return m ? m[1]+':'+m[2] : ''; }
+const isArr = f => f.arrival && f.arrival.airport && f.arrival.airport.iata === HOME;
+const isDep = f => f.departure && f.departure.airport && f.departure.airport.iata === HOME;
+function put(k, v){ if(v && !cur.f[k]){ cur.f[k] = v; filled++; } }
+function acData(f){ const a = f.aircraft || {}; put('imat', a.reg); if(a.model) cur.f.acInfo = 'Typ: ' + a.model + (a.reg ? ' · ' + a.reg : ''); }
+function fillArr(f){
+  const d = f.departure||{}, a = f.arrival||{};
+  put('arrFlight', clean(f.number)); put('arrDest', d.airport && (d.airport.iata || d.airport.icao));
+  put('sta', hm(a.scheduledTime)); put('landing', hm(a.runwayTime));
+  cur.f.arrInfo = [f.status && 'Stav: '+f.status, d.airport && d.airport.name && 'Z: '+d.airport.name, a.revisedTime && 'Odhad: '+hm(a.revisedTime), a.terminal && 'Terminál '+a.terminal, a.gate && 'Gate '+a.gate].filter(Boolean).join(' · ');
+  acData(f);
+}
+function fillDep(f){
+  const d = f.departure||{}, a = f.arrival||{};
+  put('depFlight', clean(f.number)); put('depDest', a.airport && (a.airport.iata || a.airport.icao));
+  put('std', hm(d.scheduledTime)); put('takeoff', hm(d.runwayTime));
+  cur.f.depInfo = [f.status && 'Stav: '+f.status, a.airport && a.airport.name && 'Do: '+a.airport.name, d.revisedTime && 'Odhad: '+hm(d.revisedTime), d.terminal && 'Terminál '+d.terminal, d.gate && 'Gate '+d.gate].filter(Boolean).join(' · ');
+  acData(f);
+}
+async function lookupAll(){
+  if(locked(cur)) return;
+  const arrFn = clean(cur.f.arrFlight), depFn = clean(cur.f.depFlight), reg = clean(cur.f.imat);
+  if(!arrFn && !depFn && !reg) return toast('Vyplň číslo letu nebo imatrikulaci');
+  toast('Hledám údaje…'); filled = 0; let found = 0, err = '';
+  try{
+    if(arrFn){ const l = await api({type:'flight', q:arrFn, date:cur.f.arrDate||''}); const f = l.find(isArr) || l[0]; if(f){ fillArr(f); found++; } }
+    if(depFn){ const l = await api({type:'flight', q:depFn, date:cur.f.depDate||''}); const f = l.find(isDep) || l[0]; if(f){ fillDep(f); found++; } }
+    const r2 = clean(cur.f.imat);
+    if(r2 && (!clean(cur.f.arrFlight) || !clean(cur.f.depFlight))){
+      const l = await api({type:'reg', q:r2, date:cur.f.arrDate||cur.f.depDate||''});
+      const a = l.find(isArr), d = l.find(isDep);
+      if(a && !clean(cur.f.arrFlight)){ fillArr(a); found++; } if(d && !clean(cur.f.depFlight)){ fillDep(d); found++; }
+    }
+  }catch(e){ err = e.message; }
+  cur.updated = Date.now(); save(); rerender();
+  toast(err || (!found ? 'Let nenalezen' : filled ? 'Doplněno polí: '+filled : 'Údaje aktualizovány'));
+}
+function fr24(r){
+  const reg = clean(r.f.imat), fn = clean(r.f.depFlight || r.f.arrFlight);
+  const url = reg ? 'https://www.flightradar24.com/data/aircraft/'+encodeURIComponent(reg.toLowerCase()) : fn ? 'https://www.flightradar24.com/data/flights/'+encodeURIComponent(fn.toLowerCase()) : '';
+  return url ? `<a class="noprint" href="${url}" target="_blank" rel="noopener" style="display:block;text-align:center;margin-bottom:12px;padding:12px;border-radius:10px;background:#e7f0fd;color:var(--acc);font-weight:700;text-decoration:none">Otevřít na Flightradar24</a>` : '';
+}
+function links(v, kind){ v = clean(v); if(!v) return '';
+  return `<div class="links noprint"><a href="https://www.flightradar24.com/data/${kind}/${encodeURIComponent(v.toLowerCase())}" target="_blank" rel="noopener">Otevřít na Flightradar24</a></div>`; }
+
+/* ---------- Určení letecké společnosti ---------- */
+const DIRECT = {KL:'klm', AF:'af', QS:'sw', OK:'sw'};
+const ICAO = {KLM:'KL', AFR:'AF', TVS:'QS', CSA:'OK'};
+function norm(fn){
+  fn = clean(fn);
+  let m = fn.match(/^([A-Z]{3})(\d+)([A-Z]?)$/);
+  if(m && ICAO[m[1]]) return ICAO[m[1]] + parseInt(m[2],10) + m[3];
+  m = fn.match(/^([A-Z0-9]{2})(\d+)([A-Z]?)$/);
+  return m ? m[1] + parseInt(m[2],10) + m[3] : fn;
+}
+const CKEY = 'acm.codeshare.v1';
+async function fetchCodeshare(d){
+  const r = await fetch('/api/codeshare?date='+d);
+  const data = await r.json().catch(()=>null);
+  if(!r.ok || !data) throw new Error((data&&data.error) || 'Codeshare seznam nedostupný');
+  return data.map || {};
+}
+async function codeshareMap(){
+  const d = today('local'), c = lsGet(CKEY, null);
+  if(c && c.date === d) return c.map;
+  const map = await fetchCodeshare(d);
+  lsSet(CKEY, {date: d, map}); return map;
+}
+async function resolveTpl(fn){
+  const n = norm(fn), code = n.slice(0,2);
+  if(DIRECT[code]) return DIRECT[code];
+  let map = {}; try{ map = await codeshareMap(); }catch(e){}
+  const op = map[n]; return op && DIRECT[op] ? DIRECT[op] : null;
+}
+
+/* ---------- Moje lety ---------- */
+async function fetchPlan(p){
+  const list = await api({type:'flight', q:p.fn, date:p.date});
+  if(!list.length) throw new Error('Let '+p.fn+' nenalezen');
+  p.raw = list.find(f=>isArr(f)||isDep(f)) || list[0]; p.updated = Date.now(); savePlan();
+}
+function openCustom(){ customRec('g'); }
+function customRec(tpl){ closeQR(); const r = newRec(tpl); openRec(r.id); }
+function openAdd(){
+  if(activePlan().length >= MAX_PLAN) return;
+  $('#qrBox').innerHTML = `<h3>Přidat let</h3>
+    <div class="grid"><label class="f">Číslo letu<input id="plFn" autocapitalize="characters"></label>
+    <label class="f">Gate<input id="plGate" autocapitalize="characters" onkeydown="if(event.key==='Enter')addPlan()"></label></div>
+    <div class="row" style="margin-top:12px"><button onclick="closeQR()">Zrušit</button><button class="pri" onclick="addPlan()">Přidat let</button></div>`;
+  $('#qrModal').classList.remove('hidden');
+  setTimeout(()=>$('#plFn').focus(), 50);
+}
+async function addPlan(){
+  if(activePlan().length >= MAX_PLAN) return;
+  const fn = norm($('#plFn').value), gate = clean($('#plGate').value);
+  if(!fn) return toast('Zadej číslo letu');
+  if(plan.some(p=>p.fn===fn)) return toast('Let '+fn+' už sleduješ');
+  toast('Zjišťuji leteckou společnost…');
+  const tpl = await resolveTpl(fn);
+  closeQR();
+  const code = fn.slice(0,2);
+  const p = {id: newId(), tpl: tpl || 'g', airline: tpl ? '' : code, fn, gate, date: today('local'), raw: null, updated: Date.now()};
+  plan.push(p); savePlan(); home(); toast('Let přidán');
+  try{ await fetchPlan(p); home(); }catch(e){}
+}
+async function refreshPlan(id){
+  const p = plan.find(x=>x.id===id); if(!p) return;
+  toast('Aktualizuji '+p.fn+'…');
+  try{ await fetchPlan(p); home(); toast('Aktualizováno'); }catch(e){ toast(e.message); }
+}
+async function delOpenRec(id){
+  const r = db.find(x=>x.id===id); if(!r) return;
+  if(!(await ask(`Opravdu odebrat let ${r.f.arrFlight||r.f.depFlight||''}? Rozpracovaný checklist se smaže.`,'Odebrat'))) return;
+  db = db.filter(x=>x.id!==id); save(); home(); toast('Let odebrán');
+}
+async function delPlan(id){
+  const p = plan.find(x=>x.id===id), r = db.find(x=>x.planId===id && !locked(x));
+  if(!(await ask(`Opravdu odebrat let ${p?p.fn:''}?${r?' Rozpracovaný checklist se smaže.':''}`,'Odebrat'))) return;
+  plan = plan.filter(x=>x.id!==id); savePlan();
+  if(r){ db = db.filter(x=>x!==r); save(); }
+  home(); toast('Let odebrán');
+}
+function planToRec(id){
+  const p = plan.find(x=>x.id===id); if(!p) return;
+  const ex = db.find(r=>r.planId===id); if(ex) return openRec(ex.id);
+  const r = newRec(p.tpl, p.id); cur = r;
+  r.f.depDate = p.date; r.f.depFlight = p.fn; filled = 0;
+  if(p.airline) r.f.airline = p.airline;
+  if(p.raw && isDep(p.raw)) fillDep(p.raw);
+  r.f.gate = p.gate || (p.raw && isDep(p.raw) ? (p.raw.departure||{}).gate || '' : '');
+  save(); openRec(r.id);
+}
+
+/* ---------- Úvodní stránka ---------- */
+function activePlan(){ return plan.filter(p=>{ const r = db.find(x=>x.planId===p.id); return !(r && locked(r)); }); }
+function planCard(p){
+  const f = p.raw, tz = TEMPLATES[p.tpl].tz;
+  let l2 = '', g = p.gate || '';
+  if(f){
+    const arr = isArr(f), side = arr ? f.arrival||{} : f.departure||{}, other = arr ? f.departure||{} : f.arrival||{};
+    if(!g && side.gate) g = side.gate;
+    l2 = `<div class="l2"><b>${arr?'Přílet z':'Odlet do'} ${esc((other.airport||{}).iata||'?')}</b> · ${arr?'STA':'STD'} <b>${hm(side.scheduledTime, tz)||'–'}</b>${tz==='utc'?' UTC':''}</div>`;
+  }
+  return `<div class="fc">
+    <div class="l1"><span class="badge">${esc(p.airline || TEMPLATES[p.tpl].name)}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
+    ${l2}
+    <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
+  </div>`;
+}
+function recCard(r, done){
+  const t = TEMPLATES[r.tpl], fn = r.f.depFlight || r.f.arrFlight || 'Bez čísla letu';
+  const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,t.tz).split(' ').slice(1).join(' ')}</span>` : '';
+  return `<div class="fc">
+    <div class="l1"><span class="badge">${esc(recName(r))}</span><span class="num">${esc(fn)}</span>${st}</div>
+    <div class="acts"><button class="pri" onclick="openRec('${r.id}')">Checklist</button>${done?`<button class="icon" onclick="showQR(['${r.id}'])">QR</button>`:`<button class="icon danger" title="Odebrat" onclick="delOpenRec('${r.id}')">✕</button>`}</div>
+  </div>`;
+}
+function home(){
+  cur = null; document.body.classList.remove('locked');
+  if(location.hash) clearHash();
+  purge();
+  $('#title').textContent = 'A/C Monitoring';
+  $('#backBtn').classList.add('hidden'); $('#tzBadge').classList.add('hidden'); $('#bar').classList.add('hidden');
+  const act = activePlan().sort((a,b)=>{ const k = p => p.raw ? (hm((isArr(p.raw)?p.raw.arrival:p.raw.departure||{}).scheduledTime,'utc')||'99') : '99'; return k(a).localeCompare(k(b)); });
+  const openCustom = db.filter(r=>!locked(r) && !(r.planId && plan.some(p=>p.id===r.planId)));
+  const done = db.filter(locked).sort((a,b)=>(b.closed||b.updated)-(a.closed||a.updated));
+  $('#app').innerHTML = `
+    ${act.length < MAX_PLAN ? '<button class="pri" style="width:100%;min-height:54px;font-size:17px;margin-bottom:10px" onclick="openAdd()">Přidat let</button>' : ''}
+    ${act.length || openCustom.length ? `<div class="sec">Nadcházející lety</div>${act.map(planCard).join('')}${openCustom.map(r=>recCard(r,false)).join('')}` : ''}
+    ${done.length ? `<div class="sec"><span style="flex:1">Ukončené lety</span><button class="mini" style="background:#e7f0fd;color:var(--acc)" onclick="shareAll()">Sdílet vše</button></div>${done.map(r=>recCard(r,true)).join('')}
+      <p class="hint" style="text-align:center">Ukončené lety se o půlnoci automaticky smažou.</p>` : ''}`;
+}
+
+function newRec(tpl, planId){
+  const t = TEMPLATES[tpl];
+  const r = {id: newId(), tpl, planId: planId||null, day: today('local'), created: Date.now(), updated: Date.now(),
+    f: {arrDate: today(t.tz), depDate: today(t.tz), by: lsGet('acm.name', '')}, a: {}, notes: [], closed: null};
+  db.push(r); save(); return r;
+}
+
+/* ---------- Checklist ---------- */
+function tf(key, val){ return `<div class="tfield ${val?'filled':''}"><input type="time" data-k="${key}" value="${esc(val)}"><button type="button" data-now="${key}">Teď</button></div>`; }
+function field([k,l,type], r){
+  if(type==='time') return `<label class="f">${l}${tf('f.'+k, r.f[k])}</label>`;
+  return `<label class="f">${l}<input type="${type}" data-k="f.${k}" value="${esc(r.f[k])}" ${type==='text'?'autocapitalize="characters"':''}></label>`;
+}
+function openRec(id){
+  const r = db.find(x=>x.id===id); if(!r) return home();
+  cur = r; try{ if(location.hash.slice(1) !== id) location.hash = id; }catch(e){}
+  if(r.f.notes){ r.notes = r.notes || []; r.notes.push({id:newId(), t:'gen', x:r.f.notes}); delete r.f.notes; save(); }
+  const t = TEMPLATES[r.tpl], L = locked(r), A = r.a;
+  document.body.classList.toggle('locked', L);
+  $('#title').textContent = recName(r)+' · '+t.sub;
+  $('#tzBadge').textContent = t.tz==='utc' ? 'UTC' : 'Místní čas'; $('#tzBadge').classList.toggle('hidden', !!t.union);
+  $('#backBtn').classList.remove('hidden'); $('#bar').classList.remove('hidden');
+  const closedBox = r.closed ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, t.tz)}</b>${r.shared?'<div class="hint">Přijatý sdílený záznam – jen pro čtení</div>':''}</div>`
+                  : r.shared ? `<div class="card closed">Přijatý sdílený záznam – jen pro čtení</div>` : '';
+  $('#app').innerHTML = `${closedBox}
+    ${fr24(r)}
+    <div class="card">
+      <h2>Vyplňuje</h2>
+      <input data-k="f.by" value="${esc(r.f.by)}" placeholder="Jméno a příjmení">
+    </div>
+    <div class="card">
+      <h2>Letadlo</h2>
+      <div class="grid g3">
+        ${t.generic?`<label class="f">Letecká společnost<input data-k="f.airline" value="${esc(r.f.airline)}"></label>`:''}
+        <label class="f">Imatrikulace<input data-k="f.imat" value="${esc(r.f.imat)}" autocapitalize="characters"></label>
+        ${t.konf?`<label class="f">Konfigurace<input data-k="f.konf" value="${esc(r.f.konf)}"></label>`:''}
+        <label class="f">Gate<input data-k="f.gate" value="${esc(r.f.gate)}" autocapitalize="characters"></label>
+        <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" autocapitalize="characters"></label>
+        ${t.standPos?`<label class="f">Přistavení A/C na stojánku${tf('f.standPos', r.f.standPos)}</label>`:''}
+      </div>
+
+    </div>
+    <div class="card"><h2>Přílet</h2><div class="grid g6">${ARR.map(x=>field(x,r)).join('')}</div></div>
+    <div class="card"><h2>Odlet</h2><div class="grid g6">${DEP.map(x=>field(x,r)).join('')}</div></div>
+    <div class="card">
+      <h2>Činnosti</h2>
+      ${t.acts.map(a=>{ const v=A[a.id]||{};
+        return `<div class="act" data-act="${a.id}">
+          <div class="name"><span class="dot"></span><span>${a.l}</span><span class="runlbl">probíhá</span></div>
+          ${a.noEnd ? `<div class="single"><div class="sub">Čas</div>${tf('a.'+a.id+'.s', v.s)}</div>` : `
+          <div><div class="sub">Začátek</div>${tf('a.'+a.id+'.s', v.s)}</div>
+          <div><div class="sub">Konec</div>${tf('a.'+a.id+'.e', v.e)}</div>`}
+          ${a.extra?`<div class="extra">${a.extra.map(([k,l])=>`<div><div class="sub">${l}</div>${tf('a.'+a.id+'.'+k, v[k])}</div>`).join('')}</div>`:''}
+        </div>`; }).join('')}
+    </div>
+    <div class="card">
+      <h2>Zpoždění</h2>
+      <div class="grid">
+        <label class="f">Minut<div class="tfield"><input type="number" inputmode="numeric" data-k="f.delay" value="${esc(r.f.delay)}"><button type="button" onclick="calcDelay()">Spočítat</button></div></label>
+        <label class="f" style="grid-column:1/-1">Důvod zpoždění<textarea data-k="f.delayReason">${esc(r.f.delayReason)}</textarea></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Poznámky</h2>
+      ${(r.notes||[]).length ? r.notes.map(n=>`<div class="note-i"><div style="flex:1;min-width:0"><div class="sub">${esc(noteTarget(r, n.t))}</div><div>${esc(n.x).replace(/\n/g,'<br>')}</div></div>${L?'':`<button type="button" class="mini" onclick="delNote('${n.id}')">Smazat</button>`}</div>`).join('') : '<div class="hint" style="margin-bottom:8px">Zatím žádné poznámky.</div>'}
+      ${L?'':'<button type="button" style="width:100%;margin-top:6px" onclick="openNote()">Přidat poznámku</button>'}
+    </div>
+    ${L ? '' : `<div class="card noprint"><button class="endbtn" onclick="endFlight()">Ukončit let</button><p class="hint" style="text-align:center;margin:8px 0 0">Po ukončení už nepůjde nic upravit.</p></div>`}
+    ${r.closed && !r.shared ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, t.tz)}</b></div>` : ''}`;
+  if(L) document.querySelectorAll('#app input, #app textarea').forEach(el=>el.disabled=true);
+  refreshProgress(); window.scrollTo(0,0);
+}
+function setVal(path, val){
+  const p = path.split('.');
+  if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val);
+    if(p[1]==='gate' && cur.planId){ const pl = plan.find(x=>x.id===cur.planId); if(pl){ pl.gate = clean(val); savePlan(); } } } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
+  cur.updated = Date.now(); save();
+}
+document.addEventListener('input', e=>{
+  const k = e.target.dataset.k; if(!k || !cur || locked(cur)) return;
+  setVal(k, e.target.value);
+  const tfEl = e.target.closest('.tfield'); if(tfEl && e.target.type==='time') tfEl.classList.toggle('filled', !!e.target.value);
+  if(k.startsWith('a.')) refreshProgress();
+  if(k==='f.delay' || k==='f.delayReason'){ const rs = document.querySelector('[data-k="f.delayReason"]'); if(rs) rs.classList.toggle('req', Number(cur.f.delay) > 0 && !String(cur.f.delayReason||'').trim()); }
+});
+document.addEventListener('click', async e=>{
+  const k = e.target.dataset.now; if(!k || !cur || locked(cur)) return;
+  const inp = document.querySelector(`input[data-k="${k}"]`);
+  if(inp.value && !(await ask('Přepsat čas '+inp.value+' aktuálním časem?','Přepsat'))) return;
+  inp.value = nowTime(TEMPLATES[cur.tpl].tz);
+  inp.dispatchEvent(new Event('input', {bubbles:true}));
+  if(navigator.vibrate) navigator.vibrate(15);
+  toast('Zapsáno '+inp.value);
+});
+function actState(a, v){
+  v = v || {};
+  if(!a.noEnd && v.e && !v.s) return 'miss';
+  if(a.noEnd) return v.s ? 'done' : '';
+  if(v.s && v.e) return 'done';
+  if(v.s) return 'run';
+  return '';
+}
+function running(r){ return TEMPLATES[r.tpl].acts.filter(a=>actState(a, r.a[a.id])==='run'); }
+function refreshProgress(){
+  if(!cur) return;
+  TEMPLATES[cur.tpl].acts.forEach(a=>{ const el = document.querySelector(`[data-act="${a.id}"]`); if(!el) return;
+    const v = cur.a[a.id] || {}, st = actState(a, v), miss = !a.noEnd && v.e && !v.s;
+    el.classList.toggle('done', st==='done' && !miss); el.classList.toggle('run', st==='run'); el.classList.toggle('miss', !!miss);
+    const lb = el.querySelector('.runlbl'); if(lb) lb.textContent = miss ? 'chybí začátek' : 'probíhá'; });
+}
+function calcDelay(){
+  if(locked(cur)) return;
+  const {std, offblock} = cur.f;
+  if(!std || !offblock) return toast('Vyplň STD a Off block time');
+  const m = t => { const [h,mi] = t.split(':').map(Number); return h*60+mi; };
+  let d = m(offblock) - m(std); if(d < -720) d += 1440; if(d > 720) d -= 1440; d = Math.max(0, d);
+  const inp = document.querySelector('[data-k="f.delay"]'); inp.value = d; inp.dispatchEvent(new Event('input', {bubbles:true}));
+  toast(d ? 'Zpoždění '+d+' min' : 'Bez zpoždění');
+}
+function noteTargets(r){
+  const t = TEMPLATES[r.tpl];
+  return [...t.acts.map(a=>[a.id, a.l]), ['delay','Zpoždění'], ['gen','Obecná poznámka'], ['ac','Letadlo'], ['arr','Přílet'], ['dep','Odlet']];
+}
+function noteTarget(r, k){ const f = noteTargets(r).find(x=>x[0]===k); return f ? f[1] : 'Poznámka'; }
+function openNote(){
+  if(locked(cur)) return;
+  $('#qrBox').innerHTML = `<h3>Přidat poznámku</h3>
+    <label class="f">K čemu<select id="nT">${noteTargets(cur).filter(([k])=>!['gen','ac','arr','dep'].includes(k)).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+    <label class="f" style="margin-top:10px">Poznámka<textarea id="nX" style="min-height:90px"></textarea></label>
+    <div class="row" style="margin-top:12px"><button onclick="closeQR()">Zrušit</button><button class="pri" onclick="addNote()">Přidat</button></div>`;
+  $('#qrModal').classList.remove('hidden');
+}
+function addNote(){
+  const x = $('#nX').value.trim(); if(!x) return toast('Napiš poznámku');
+  cur.notes = cur.notes || []; cur.notes.push({id:newId(), t:$('#nT').value, x});
+  cur.updated = Date.now(); save(); closeQR(); rerender();
+}
+async function delNote(id){
+  if(locked(cur) || !(await ask('Smazat poznámku?','Smazat'))) return;
+  cur.notes = (cur.notes||[]).filter(n=>n.id!==id); cur.updated = Date.now(); save(); rerender();
+}
+function rerender(){ const y = window.scrollY; openRec(cur.id); window.scrollTo(0, y); }
+async function endFlight(){
+  if(locked(cur)) return;
+  if(!clean(cur.f.by)){ toast('Nejdřív vyplň jméno vyplňujícího'); const el = document.querySelector('[data-k="f.by"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
+  if(Number(cur.f.delay) > 0 && !String(cur.f.delayReason||'').trim()){ toast('Při zpoždění vyplň důvod zpoždění'); const el = document.querySelector('[data-k="f.delayReason"]'); if(el){ el.classList.add('req'); el.scrollIntoView({block:'center'}); el.focus(); } return; }
+  const noStart = TEMPLATES[cur.tpl].acts.filter(a=>!a.noEnd && (cur.a[a.id]||{}).e && !(cur.a[a.id]||{}).s);
+  if(noStart.length){ toast('Chybí začátek: '+noStart.map(a=>a.l).join(', ')); const el = document.querySelector(`[data-act="${noStart[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
+  const run = running(cur);
+  if(run.length){ toast('Probíhá: '+run.map(a=>a.l).join(', ')+' – doplň konec'); const el = document.querySelector(`[data-act="${run[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
+  if(!(await ask('Ukončit let? Poté už nepůjde nic upravit.','Ukončit'))) return;
+  cur.closed = Date.now(); cur.updated = Date.now(); save(); openRec(cur.id);
+  toast('Let ukončen '+stamp(cur.closed, TEMPLATES[cur.tpl].tz));
+}
+
+/* ---------- Sdílení odkazem ---------- */
+const b64u = bytes => { let s=''; bytes.forEach(b=>s+=String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u = str => { str = str.replace(/-/g,'+').replace(/_/g,'/'); while(str.length%4) str+='='; return Uint8Array.from(atob(str), c=>c.charCodeAt(0)); };
+async function encode(obj){
+  const json = JSON.stringify(obj);
+  if(window.CompressionStream){ const st = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw')); return 'z' + b64u(new Uint8Array(await new Response(st).arrayBuffer())); }
+  return 'j' + b64u(new TextEncoder().encode(json));
+}
+async function decode(s){
+  const bytes = unb64u(s.slice(1));
+  const json = s[0]==='z' ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(bytes);
+  return JSON.parse(json);
+}
+function pack(r){
+  const f = {}; Object.entries(r.f).forEach(([k,v])=>{ if(v) f[k]=v; });
+  const a = {}; Object.entries(r.a).forEach(([id,v])=>{ const o={}; Object.entries(v||{}).forEach(([k,x])=>{ if(x) o[k]=x; }); if(Object.keys(o).length) a[id]=o; });
+  return {o:r.origin||r.id, t:r.tpl, f, a, n:(r.notes||[]).map(x=>({t:x.t,x:x.x})), c:r.closed||0};
+}
+async function shareUrl(ids){
+  const list = ids.map(id=>db.find(r=>r.id===id)).filter(Boolean).map(pack);
+  return location.origin + location.pathname + '#s=' + await encode(list);
+}
+async function shareLink(url, n){
+  if(navigator.share){ try{ await navigator.share({title:'A/C Monitoring', text: n>1 ? 'Checklisty letů ('+n+')' : 'Checklist letu', url}); return; }catch(e){ if(e.name==='AbortError') return; } }
+  try{ await navigator.clipboard.writeText(url); toast('Odkaz zkopírován'); return; }catch(e){}
+  $('#qrBox').innerHTML = `<h3>Odkaz ke sdílení</h3><textarea readonly onclick="this.select()">${esc(url)}</textarea><div class="row"><button class="pri" onclick="closeQR()">Zavřít</button></div>`;
+  $('#qrModal').classList.remove('hidden');
+}
+let lastShare = null;
+async function showQR(ids){
+  const url = await shareUrl(ids); lastShare = {url, n: ids.length};
+  const web = /^https?:$/.test(location.protocol) && !/claudeusercontent|srcdoc/.test(location.href);
+  let svg = '';
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', ()=>window.qrcode);
+    const qr = qrcode(0, 'L'); qr.addData(url); qr.make(); svg = qr.createSvgTag({cellSize:4, margin:2, scalable:true});
+  }catch(e){ svg = ''; }
+  $('#qrBox').innerHTML = `<h3>Sdílet ${ids.length>1?'záznamy':'checklist'}</h3>
+    ${svg ? `<div class="qr">${svg}</div><p class="hint" style="font-weight:400">Naskenuj fotoaparátem druhého telefonu – záznam se mu otevře v aplikaci.</p>` : '<p class="hint">QR kód se nepodařilo vytvořit, použij odkaz.</p>'}
+    ${web ? '' : '<p class="hint" style="color:#b45309">V náhledu chatu QR kód nikam nevede – funguje až na webu (Vercel).</p>'}
+    <div class="row"><button onclick="shareLink(lastShare.url, lastShare.n)">Sdílet odkaz</button><button class="pri" onclick="closeQR()">Zavřít</button></div>`;
+  $('#qrModal').classList.remove('hidden');
+}
+function closeQR(){ $('#qrModal').classList.add('hidden'); }
+async function shareAll(){
+  const ids = db.filter(locked).map(r=>r.id); if(!ids.length) return;
+  shareLink(await shareUrl(ids), ids.length);
+}
+async function handleImport(){
+  const h = location.hash; if(!h.startsWith('#s=')) return false;
+  try{
+    const list = [].concat(await decode(h.slice(3))); let n = 0;
+    for(const x of list){
+      if(!x || !TEMPLATES[x.t] || db.some(r=>r.origin===x.o || r.id===x.o)) continue;
+      db.push({id:newId(), origin:x.o, tpl:x.t, planId:null, day:today('local'), created:Date.now(), updated:Date.now(), f:x.f||{}, a:x.a||{}, notes:(x.n||[]).map(n=>({id:newId(), t:n.t, x:n.x})), closed:x.c||null, shared:true}); n++;
+    }
+    save(); toast(n ? 'Přijato záznamů: '+n : 'Záznamy už máš uložené');
+  }catch(e){ toast('Odkaz je poškozený'); }
+  clearHash();
+  return true;
+}
+
+/* ---------- Export / mazání ---------- */
+function sheet(r){
+  const t = TEMPLATES[r.tpl], f = r.f, A = r.a, e = esc;
+  const dt = d => d ? d.split('-').reverse().join('.') : '';
+  const B = 'border:1px solid #000;padding:3px 5px;';
+  const th = (x, w) => `<td style="${B}font-weight:700;background:#e9e9e9;text-align:center;${w?'width:'+w+';':''}">${x}</td>`;
+  const td = (x, st) => `<td style="${B}height:20px;${st||''}">${x ?? ''}</td>`;
+  const flight = (title, rows) => `<table style="width:100%;border-collapse:collapse;margin-top:8px">
+    <tr><td colspan="6" style="${B}font-weight:800;text-align:center;background:#e9e9e9">${title}</td></tr>
+    <tr>${rows.map(([,l],i)=>th(l, i===1?'22%':i===5?'22%':'')).join('')}</tr>
+    <tr>${rows.map(([k,,type])=>td(type==='date'?dt(f[k]):e(f[k]), 'text-align:center')).join('')}</tr></table>`;
+  const nfor = k => (r.notes||[]).filter(n=>n.t===k).map(n=>e(n.x).replace(/\n/g,'<br>'));
+  const acts = t.acts.map(a=>{ const v = A[a.id] || {};
+    const dash = '<span style="color:#666">-------</span>';
+    const note = [];
+    if(a.note) note.push(e(a.note));
+    if(a.extra) note.push(a.extra.map(([k,l])=>l+': '+(v[k]?'<b>'+e(v[k])+'</b>':'____')).join(' / '));
+    note.push(...nfor(a.id).map(x=>'<i>'+x+'</i>'));
+    return `<tr>${td(e(a.l))}${td(e(v.s),'text-align:center;font-weight:700')}${td(a.noEnd?dash:e(v.e),'text-align:center;font-weight:700')}${td(note.join(' · '),'font-size:10px')}</tr>`; }).join('');
+  return `<div style="width:718px;padding:14px 16px;background:#fff;color:#000;font:12px/1.25 Arial,Helvetica,sans-serif">
+    <table style="width:100%;border-collapse:collapse"><tr>
+      <td style="font-size:22px;font-weight:800;letter-spacing:.5px">${t.union ? e(f.airline||'') : e(recName(r))}</td>
+      <td style="text-align:right"><div style="font-size:16px;font-weight:800">CHECKLIST A/C</div>
+      ${t.union ? '' : `<div style="font-weight:700;margin-top:2px">${t.tz==='utc'?'Všechny časy jsou v UTC':'Vyplňovat v místním čase - local time'}</div>`}</td></tr></table>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
+      ${t.generic?th('Letecká společnost'):''}${th('Imatrikulace')}${t.konf?th('Konfigurace'):''}${th('Gate')}${th('Stojánka')}${t.standPos?th('Přistavení A/C na stojánku'):''}</tr><tr>
+      ${t.generic?td(e(f.airline),'text-align:center;font-weight:700'):''}${td(e(f.imat),'text-align:center;font-weight:700')}${t.konf?td(e(f.konf),'text-align:center'):''}${td(e(f.gate),'text-align:center;font-weight:700')}${td(e(f.stoj),'text-align:center;font-weight:700')}${t.standPos?td(e(f.standPos),'text-align:center'):''}</tr></table>
+    ${flight('PŘÍLET', ARR)}${flight('ODLET', DEP)}
+    <table style="width:100%;border-collapse:collapse;margin-top:8px">
+      <tr>${th('Činnosti','38%')}${th('Začátek','11%')}${th('Konec','11%')}${th('Poznámky')}</tr>${acts}</table>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
+      <td rowspan="2" style="${B}font-weight:800;background:#e9e9e9;width:18%;text-align:center">ZPOŽDĚNÍ</td>${th('minut','12%')}${th('Důvod zpoždění')}</tr>
+      <tr>${td(e(f.delay),'text-align:center;font-weight:700;height:34px')}${td([e(f.delayReason), ...nfor('delay').map(x=>'<i>'+x+'</i>')].filter(Boolean).join('<br>'))}</tr></table>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${th('Zpracoval','50%')}${th('Let ukončen')}</tr>
+      <tr>${td(e(f.by),'text-align:center;font-weight:700')}${td(r.closed?stamp(r.closed,t.tz):'neukončeno','text-align:center;font-weight:700')}</tr></table>
+  </div>`;
+}
+async function exportPDF(){
+  toast('Připravuji PDF…');
+  const name = `checklist_${cur.tpl}_${clean(cur.f.arrFlight||cur.f.depFlight)||'let'}_${cur.day}.pdf`;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:750px;background:#fff;z-index:-1;pointer-events:none';
+  box.innerHTML = sheet(cur); document.body.appendChild(box);
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', ()=>window.html2pdf);
+    await html2pdf().set({margin:[8,8,8,8], filename:name, image:{type:'jpeg',quality:0.97},
+      html2canvas:{scale:2, scrollX:0, scrollY:0, x:0, y:0, width:750, windowWidth:750, backgroundColor:'#ffffff'},
+      jsPDF:{unit:'mm', format:'a4', orientation:'portrait'}, pagebreak:{mode:'avoid-all'}}).from(box.firstElementChild).save();
+    toast('PDF staženo');
+  }catch(err){ toast('PDF se nepodařilo vytvořit'); }
+  finally{ box.remove(); }
+}
+async function delRec(){
+  if(!(await ask('Smazat tento záznam? Nejde to vrátit.','Smazat'))) return;
+  db = db.filter(x=>x.id!==cur.id); save(); home(); toast('Smazáno');
+}
+
+/* ---------- Start ---------- */
+$('#backBtn').onclick = home;
+window.addEventListener('hashchange', async ()=>{
+  if(location.hash.startsWith('#s=')){ await handleImport(); return home(); }
+  const id = location.hash.slice(1);
+  if(!id && cur) home(); else if(id && (!cur || cur.id!==id)) openRec(id);
+});
+(async ()=>{ purge(); const imp = await handleImport(); const id = location.hash.slice(1); (!imp && id) ? openRec(id) : home(); })();
+</script>
+</body>
+</html>
