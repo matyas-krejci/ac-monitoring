@@ -209,6 +209,9 @@ const clean = s => String(s||'').toUpperCase().replace(/\s+/g,'');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const locked = r => !!(r && (r.closed || r.shared));
 function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),1800); }
+const tzOf = r => (r && r.tz) || 'local';
+const TZO = () => new Date().getTimezoneOffset(); // minuty: UTC = local + TZO
+function shiftTime(t, mins){ if(!/^\d{2}:\d{2}$/.test(t||'')) return t; let [h,m] = t.split(':').map(Number); let x = ((h*60+m+mins)%1440+1440)%1440; return pad(Math.floor(x/60))+':'+pad(x%60); }
 function nowTime(tz){ const d=new Date(); return tz==='utc' ? pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()) : pad(d.getHours())+':'+pad(d.getMinutes()); }
 function today(tz){ const d=new Date(); return tz==='utc' ? d.toISOString().slice(0,10) : d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 function stamp(ts, tz){ const d=new Date(ts); return tz==='utc'
@@ -245,7 +248,7 @@ async function api(params){
   if(!res.ok) throw new Error((data&&data.error) || 'Dohledávání funguje až na webu (Vercel)');
   return Array.isArray(data) ? data : [];
 }
-function hm(t, tz){ if(!t) return ''; const s = (tz||TEMPLATES[cur.tpl].tz)==='utc' ? t.utc : t.local; const m = s && s.match(/(\d{2}):(\d{2})/); return m ? m[1]+':'+m[2] : ''; }
+function hm(t, tz){ if(!t) return ''; const s = (tz||tzOf(cur))==='utc' ? t.utc : t.local; const m = s && s.match(/(\d{2}):(\d{2})/); return m ? m[1]+':'+m[2] : ''; }
 const isArr = f => f.arrival && f.arrival.airport && f.arrival.airport.iata === HOME;
 const isDep = f => f.departure && f.departure.airport && f.departure.airport.iata === HOME;
 function put(k, v){ if(v && !cur.f[k]){ cur.f[k] = v; filled++; } }
@@ -421,7 +424,7 @@ function planToRec(id){
   const p = plan.find(x=>x.id===id); if(!p) return;
   const ex = db.find(r=>r.planId===id); if(ex) return openRec(ex.id);
   const r = newRec(p.tpl, p.id); cur = r;
-  r.f.depDate = p.date; r.f.depFlight = p.fn; if(p.std) r.f.std = p.std; filled = 0;
+  r.tz = 'local'; r.f.depDate = p.date; r.f.depFlight = p.fn; if(p.std) r.f.std = p.std; filled = 0;
   if(p.airline) r.f.airline = p.airline;
   if(p.raw && isDep(p.raw)) fillDep(p.raw);
   r.f.gate = p.gate || (p.raw && isDep(p.raw) ? (p.raw.departure||{}).gate || '' : '');
@@ -431,7 +434,7 @@ function planToRec(id){
 /* ---------- Úvodní stránka ---------- */
 function activePlan(){ return plan.filter(p=>{ const r = db.find(x=>x.planId===p.id); return !(r && locked(r)); }); }
 function planCard(p){
-  const f = p.raw, tz = TEMPLATES[p.tpl].tz;
+  const f = p.raw, tz = 'local';
   let l2 = p.std ? `<div class="l2"><b>Odlet</b> · STD <b>${esc(p.std)}</b>${tz==='utc'?' UTC':''}</div>` : '', g = p.gate || '';
   if(f){
     const arr = isArr(f), side = arr ? f.arrival||{} : f.departure||{}, other = arr ? f.departure||{} : f.arrival||{};
@@ -446,7 +449,7 @@ function planCard(p){
 }
 function recCard(r, done){
   const t = TEMPLATES[r.tpl], fn = r.f.depFlight || r.f.arrFlight || 'Bez čísla letu';
-  const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,t.tz).split(' ').slice(1).join(' ')}</span>` : '';
+  const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,tzOf(r)).split(' ').slice(1).join(' ')}</span>` : '';
   return `<div class="fc">
     <div class="l1"><span class="badge">${esc(recName(r))}</span><span class="num">${esc(fn)}</span>${st}</div>
     <div class="acts"><button class="pri" onclick="openRec('${r.id}')">Checklist</button>${done?`<button class="icon" onclick="showQR(['${r.id}'])">QR</button>`:`<button class="icon danger" title="Odebrat" onclick="delOpenRec('${r.id}')">✕</button>`}</div>
@@ -471,7 +474,7 @@ function home(){
 function newRec(tpl, planId){
   const t = TEMPLATES[tpl];
   const r = {id: newId(), tpl, planId: planId||null, day: today('local'), created: Date.now(), updated: Date.now(),
-    f: {arrDate: today(t.tz), depDate: today(t.tz), by: lsGet('acm.name', '')}, a: {}, notes: [], closed: null};
+    tz: 'local', f: {arrDate: today('local'), depDate: today('local'), by: lsGet('acm.name', '')}, a: {}, notes: [], closed: null};
   db.push(r); save(); return r;
 }
 
@@ -489,9 +492,10 @@ function openRec(id){
   const t = TEMPLATES[r.tpl], L = locked(r), A = r.a;
   document.body.classList.toggle('locked', L);
   $('#title').textContent = recName(r)+' · '+t.sub;
-  $('#tzBadge').textContent = t.tz==='utc' ? 'UTC' : 'Místní čas'; $('#tzBadge').classList.toggle('hidden', !!t.union);
+  $('#tzBadge').textContent = (tzOf(r)==='utc' ? 'UTC' : 'Místní čas') + (L ? '' : ' ⇄'); $('#tzBadge').classList.remove('hidden');
+  $('#tzBadge').style.cursor = L ? 'default' : 'pointer'; $('#tzBadge').onclick = L ? null : toggleTz;
   $('#backBtn').classList.remove('hidden'); $('#bar').classList.remove('hidden');
-  const closedBox = r.closed ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, t.tz)}</b>${r.shared?'<div class="hint">Přijatý sdílený záznam – jen pro čtení</div>':''}</div>`
+  const closedBox = r.closed ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, tzOf(r))}</b>${r.shared?'<div class="hint">Přijatý sdílený záznam – jen pro čtení</div>':''}</div>`
                   : r.shared ? `<div class="card closed">Přijatý sdílený záznam – jen pro čtení</div>` : '';
   $('#app').innerHTML = `${closedBox}
     ${fr24(r)}
@@ -537,14 +541,14 @@ function openRec(id){
       ${L?'':'<button type="button" style="width:100%;margin-top:6px" onclick="openNote()">Přidat poznámku</button>'}
     </div>
     ${L ? '' : `<div class="card noprint"><button class="endbtn" onclick="endFlight()">Ukončit let</button><p class="hint" style="text-align:center;margin:8px 0 0">Po ukončení už nepůjde nic upravit.</p></div>`}
-    ${r.closed && !r.shared ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, t.tz)}</b></div>` : ''}`;
+    ${r.closed && !r.shared ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, tzOf(r))}</b></div>` : ''}`;
   if(L) document.querySelectorAll('#app input, #app textarea').forEach(el=>el.disabled=true);
   refreshProgress(); window.scrollTo(0,0);
 }
 function setVal(path, val){
   const p = path.split('.');
   if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val);
-    if((p[1]==='gate' || p[1]==='std') && cur.planId){ const pl = plan.find(x=>x.id===cur.planId); if(pl){ pl[p[1]] = p[1]==='gate' ? clean(val) : val; savePlan(); } } } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
+    if((p[1]==='gate' || p[1]==='std') && cur.planId){ const pl = plan.find(x=>x.id===cur.planId); if(pl){ pl[p[1]] = p[1]==='gate' ? clean(val) : (tzOf(cur)==='utc' ? shiftTime(val, TZO()*-1) : val); savePlan(); } } } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
   cur.updated = Date.now(); save();
 }
 document.addEventListener('input', e=>{
@@ -558,7 +562,7 @@ document.addEventListener('click', async e=>{
   const k = e.target.dataset.now; if(!k || !cur || locked(cur)) return;
   const inp = document.querySelector(`input[data-k="${k}"]`);
   if(inp.value && !(await ask('Přepsat čas '+inp.value+' aktuálním časem?','Přepsat'))) return;
-  inp.value = nowTime(TEMPLATES[cur.tpl].tz);
+  inp.value = nowTime(tzOf(cur));
   inp.dispatchEvent(new Event('input', {bubbles:true}));
   if(navigator.vibrate) navigator.vibrate(15);
   toast('Zapsáno '+inp.value);
@@ -611,6 +615,15 @@ async function delNote(id){
   cur.notes = (cur.notes||[]).filter(n=>n.id!==id); cur.updated = Date.now(); save(); rerender();
 }
 function rerender(){ const y = window.scrollY; openRec(cur.id); window.scrollTo(0, y); }
+async function toggleTz(){
+  if(!cur || locked(cur)) return;
+  const to = tzOf(cur)==='utc' ? 'local' : 'utc';
+  if(!(await ask(`Přepnout tento let na ${to==='utc'?'UTC':'místní čas'}? Vyplněné časy se převedou.`,'Přepnout'))) return;
+  const mins = to==='utc' ? TZO() : -TZO();
+  ['sta','landing','block','std','offblock','takeoff','standPos'].forEach(k=>{ if(cur.f[k]) cur.f[k] = shiftTime(cur.f[k], mins); });
+  Object.values(cur.a).forEach(v=>{ if(v) Object.keys(v).forEach(k=>{ if(/^\d{2}:\d{2}$/.test(v[k]||'')) v[k] = shiftTime(v[k], mins); }); });
+  cur.tz = to; cur.updated = Date.now(); save(); rerender(); toast(to==='utc' ? 'Časy v UTC' : 'Časy v místním čase');
+}
 async function endFlight(){
   if(locked(cur)) return;
   if(!clean(cur.f.by)){ toast('Nejdřív vyplň jméno vyplňujícího'); const el = document.querySelector('[data-k="f.by"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
@@ -621,7 +634,7 @@ async function endFlight(){
   if(run.length){ toast('Probíhá: '+run.map(a=>a.l).join(', ')+' – doplň konec'); const el = document.querySelector(`[data-act="${run[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
   if(!(await ask('Ukončit let? Poté už nepůjde nic upravit.','Ukončit'))) return;
   cur.closed = Date.now(); cur.updated = Date.now(); save(); openRec(cur.id);
-  toast('Let ukončen '+stamp(cur.closed, TEMPLATES[cur.tpl].tz));
+  toast('Let ukončen '+stamp(cur.closed, tzOf(cur)));
 }
 
 /* ---------- Sdílení odkazem ---------- */
@@ -640,7 +653,7 @@ async function decode(s){
 function pack(r){
   const f = {}; Object.entries(r.f).forEach(([k,v])=>{ if(v) f[k]=v; });
   const a = {}; Object.entries(r.a).forEach(([id,v])=>{ const o={}; Object.entries(v||{}).forEach(([k,x])=>{ if(x) o[k]=x; }); if(Object.keys(o).length) a[id]=o; });
-  return {o:r.origin||r.id, t:r.tpl, f, a, n:(r.notes||[]).map(x=>({t:x.t,x:x.x})), c:r.closed||0};
+  return {o:r.origin||r.id, t:r.tpl, z:tzOf(r), f, a, n:(r.notes||[]).map(x=>({t:x.t,x:x.x})), c:r.closed||0};
 }
 async function shareUrl(ids){
   const list = ids.map(id=>db.find(r=>r.id===id)).filter(Boolean).map(pack);
@@ -678,7 +691,7 @@ async function handleImport(){
     const list = [].concat(await decode(h.slice(3))); let n = 0;
     for(const x of list){
       if(!x || !TEMPLATES[x.t] || db.some(r=>r.origin===x.o || r.id===x.o)) continue;
-      db.push({id:newId(), origin:x.o, tpl:x.t, planId:null, day:today('local'), created:Date.now(), updated:Date.now(), f:x.f||{}, a:x.a||{}, notes:(x.n||[]).map(n=>({id:newId(), t:n.t, x:n.x})), closed:x.c||null, shared:true}); n++;
+      db.push({id:newId(), origin:x.o, tpl:x.t, tz:x.z||'local', planId:null, day:today('local'), created:Date.now(), updated:Date.now(), f:x.f||{}, a:x.a||{}, notes:(x.n||[]).map(n=>({id:newId(), t:n.t, x:n.x})), closed:x.c||null, shared:true}); n++;
     }
     save(); toast(n ? 'Přijato záznamů: '+n : 'Záznamy už máš uložené');
   }catch(e){ toast('Odkaz je poškozený'); }
@@ -709,7 +722,7 @@ function sheet(r){
     <table style="width:100%;border-collapse:collapse"><tr>
       <td style="font-size:22px;font-weight:800;letter-spacing:.5px">${t.union ? e(f.airline||'') : e(recName(r))}</td>
       <td style="text-align:right"><div style="font-size:16px;font-weight:800">CHECKLIST A/C</div>
-      ${t.union ? '' : `<div style="font-weight:700;margin-top:2px">${t.tz==='utc'?'Všechny časy jsou v UTC':'Vyplňovat v místním čase - local time'}</div>`}</td></tr></table>
+      <div style="font-weight:700;margin-top:2px">${tzOf(r)==='utc'?'Všechny časy jsou v UTC':'Všechny časy jsou v místním čase - local time'}</div></td></tr></table>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
       ${t.generic?th('Letecká společnost'):''}${th('Imatrikulace')}${t.konf?th('Konfigurace'):''}${th('Gate')}${th('Stojánka')}${t.standPos?th('Přistavení A/C na stojánku'):''}</tr><tr>
       ${t.generic?td(e(f.airline),'text-align:center;font-weight:700'):''}${td(e(f.imat),'text-align:center;font-weight:700')}${t.konf?td(e(f.konf),'text-align:center'):''}${td(e(f.gate),'text-align:center;font-weight:700')}${td(e(f.stoj),'text-align:center;font-weight:700')}${t.standPos?td(e(f.standPos),'text-align:center'):''}</tr></table>
@@ -720,7 +733,7 @@ function sheet(r){
       <td rowspan="2" style="${B}font-weight:800;background:#e9e9e9;width:18%;text-align:center">ZPOŽDĚNÍ</td>${th('minut','12%')}${th('Důvod zpoždění')}</tr>
       <tr>${td(e(f.delay),'text-align:center;font-weight:700;height:34px')}${td([e(f.delayReason), ...nfor('delay').map(x=>'<i>'+x+'</i>')].filter(Boolean).join('<br>'))}</tr></table>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${th('Zpracoval','50%')}${th('Let ukončen')}</tr>
-      <tr>${td(e(f.by),'text-align:center;font-weight:700')}${td(r.closed?stamp(r.closed,t.tz):'neukončeno','text-align:center;font-weight:700')}</tr></table>
+      <tr>${td(e(f.by),'text-align:center;font-weight:700')}${td(r.closed?stamp(r.closed,tzOf(r)):'neukončeno','text-align:center;font-weight:700')}</tr></table>
   </div>`;
 }
 async function exportPDF(){
