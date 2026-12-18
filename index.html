@@ -88,7 +88,7 @@ select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px
 input,textarea,select{font-size:16px!important}
 .sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;margin:18px 4px 8px;display:flex;align-items:center;gap:8px}
 .fc{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.fc .l1{display:flex;align-items:center;gap:8px}.fc .num{font-size:22px;font-weight:800;flex:1}
+.fc .l1{display:flex;align-items:center;gap:6px}.fc .num{font-size:22px;font-weight:800;flex:1}
 .fc .bigate{font-size:20px;font-weight:800;background:#fff1c2;color:#7a5400;padding:4px 10px;border-radius:8px}
 .fc .l2{margin-top:6px;font-size:15px}.fc .l3{margin-top:2px;font-size:13px;color:var(--mut)}
 .fc .acts{display:flex;gap:8px;margin-top:12px}.fc .acts .pri{flex:1}
@@ -101,6 +101,9 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;displa
 .single{grid-column:1/-1}
 textarea.req{border-color:var(--bad);background:#fff5f4}
 #app.home button.pri{background:var(--pri)}
+.fc .num{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px}
+.fc .bigate{font-size:16px;padding:4px 8px;white-space:nowrap;flex:none}
+.fc .l1 .badge{flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis}
 .hidden{display:none!important}
 body.locked .tfield button,body.locked .noedit{display:none!important}
 body.locked .sig{pointer-events:none}
@@ -434,16 +437,12 @@ function planToRec(id){
 /* ---------- Úvodní stránka ---------- */
 function activePlan(){ return plan.filter(p=>{ const r = db.find(x=>x.planId===p.id); return !(r && locked(r)); }); }
 function planCard(p){
-  const f = p.raw, tz = 'local';
-  let l2 = p.std ? `<div class="l2"><b>Odlet</b> · STD <b>${esc(p.std)}</b>${tz==='utc'?' UTC':''}</div>` : '', g = p.gate || '';
-  if(f){
-    const arr = isArr(f), side = arr ? f.arrival||{} : f.departure||{}, other = arr ? f.departure||{} : f.arrival||{};
-    if(!g && side.gate) g = side.gate;
-    if(!p.std) l2 = `<div class="l2"><b>${arr?'Přílet z':'Odlet do'} ${esc((other.airport||{}).iata||'?')}</b> · ${arr?'STA':'STD'} <b>${hm(side.scheduledTime, tz)||'–'}</b>${tz==='utc'?' UTC':''}</div>`;
-  }
+  const f = p.raw;
+  let g = p.gate || '', t = p.std || '';
+  if(f){ const side = (isArr(f) ? f.arrival : f.departure) || {}; if(!g && side.gate) g = side.gate; if(!t) t = hm(side.scheduledTime, 'local'); }
   return `<div class="fc">
-    <div class="l1"><span class="badge">${esc(p.airline || TEMPLATES[p.tpl].name)}</span><span class="num">${esc(p.fn)}</span>${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
-    ${p.via ? `<div class="l3">codeshare ${esc(p.via)}</div>` : ''}${l2}
+    <div class="l1"><span class="badge">${esc(p.airline || TEMPLATES[p.tpl].name)}</span><span class="num">${esc(p.fn)}</span>${t?`<span class="bigate">${esc(t)}</span>`:''}${g?`<span class="bigate">Gate ${esc(g)}</span>`:''}</div>
+    ${p.via ? `<div class="l3">codeshare ${esc(p.via)}</div>` : ''}
     <div class="acts"><button class="pri" onclick="planToRec('${p.id}')">Checklist</button><button class="icon danger" title="Odebrat" onclick="delPlan('${p.id}')">✕</button></div>
   </div>`;
 }
