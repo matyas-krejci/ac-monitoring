@@ -180,8 +180,8 @@ TEMPLATES.g = {name:'Vlastní checklist', sub:'Checklist A/C', tz:'local', konf:
   {id:'naklad', l:'Naložení nákladu'},
   {id:'pruvodci', l:'Nástup palubních průvodčí', noEnd:true},
   {id:'letci', l:'Nástup výkonných letců', noEnd:true},
-  {id:'souhlas', l:'Souhlas k nástupu cestujících', noEnd:true},
   {id:'loadsheet', l:'Předání Loadsheetu', noEnd:true},
+  {id:'souhlas', l:'Souhlas k nástupu cestujících', noEnd:true},
   {id:'nastup', l:'Nástup cestujících'},
   {id:'odstav', l:'Odstavení nástupního mostu / schodů', noEnd:true},
   {id:'pbjizda', l:'Příjezd vozu Push-back'},
@@ -733,8 +733,9 @@ async function exportPDF(){
   finally{ box.remove(); }
 }
 async function delRec(){
-  if(!(await ask('Smazat tento záznam? Nejde to vrátit.','Smazat'))) return;
-  db = db.filter(x=>x.id!==cur.id); save(); home(); toast('Smazáno');
+  if(!(await ask(`Smazat let ${cur.f.depFlight||cur.f.arrFlight||''}? Nejde to vrátit.`,'Smazat'))) return;
+  if(cur.planId){ plan = plan.filter(p=>p.id!==cur.planId); savePlan(); }
+  db = db.filter(x=>x.id!==cur.id); save(); home(); toast('Let smazán');
 }
 
 /* ---------- Start ---------- */
