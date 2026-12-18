@@ -104,6 +104,10 @@ textarea.req{border-color:var(--bad);background:#fff5f4}
 .fc .num{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px}
 .fc .bigate{font-size:16px;padding:4px 8px;white-space:nowrap;flex:none}
 .fc .l1 .badge{flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis}
+header .tz.tzsw{display:flex;align-items:center;gap:6px;background:transparent;padding:0;font-weight:700;font-size:11px;user-select:none}
+.sw{position:relative;width:44px;height:26px;border-radius:99px;background:rgba(255,255,255,.3);transition:background .2s;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.sw.on{background:var(--acc)}.sw.on i{left:21px}.sw.dis{opacity:.5}
 .hidden{display:none!important}
 body.locked .tfield button,body.locked .noedit{display:none!important}
 body.locked .sig{pointer-events:none}
@@ -491,7 +495,8 @@ function openRec(id){
   const t = TEMPLATES[r.tpl], L = locked(r), A = r.a;
   document.body.classList.toggle('locked', L);
   $('#title').textContent = recName(r)+' · '+t.sub;
-  $('#tzBadge').textContent = (tzOf(r)==='utc' ? 'UTC' : 'Místní čas') + (L ? '' : ' ⇄'); $('#tzBadge').classList.remove('hidden');
+  $('#tzBadge').innerHTML = `<span class="sw-l">LOC</span><span class="sw ${tzOf(r)==='utc'?'on':''} ${L?'dis':''}"><i></i></span><span class="sw-l">UTC</span>`;
+  $('#tzBadge').classList.remove('hidden'); $('#tzBadge').classList.add('tzsw');
   $('#tzBadge').style.cursor = L ? 'default' : 'pointer'; $('#tzBadge').onclick = L ? null : toggleTz;
   $('#backBtn').classList.remove('hidden'); $('#bar').classList.remove('hidden');
   const closedBox = r.closed ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, tzOf(r))}</b>${r.shared?'<div class="hint">Přijatý sdílený záznam – jen pro čtení</div>':''}</div>`
@@ -617,7 +622,6 @@ function rerender(){ const y = window.scrollY; openRec(cur.id); window.scrollTo(
 async function toggleTz(){
   if(!cur || locked(cur)) return;
   const to = tzOf(cur)==='utc' ? 'local' : 'utc';
-  if(!(await ask(`Přepnout tento let na ${to==='utc'?'UTC':'místní čas'}? Vyplněné časy se převedou.`,'Přepnout'))) return;
   const mins = to==='utc' ? TZO() : -TZO();
   ['sta','landing','block','std','offblock','takeoff','standPos'].forEach(k=>{ if(cur.f[k]) cur.f[k] = shiftTime(cur.f[k], mins); });
   Object.values(cur.a).forEach(v=>{ if(v) Object.keys(v).forEach(k=>{ if(/^\d{2}:\d{2}$/.test(v[k]||'')) v[k] = shiftTime(v[k], mins); }); });
