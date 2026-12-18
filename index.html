@@ -194,7 +194,7 @@ TEMPLATES.g.name = 'Jiná společnost';
 ['klm','af','sw'].forEach(k=>{ TEMPLATES[k].acts = TEMPLATES.g.acts; TEMPLATES[k].standPos = true; TEMPLATES[k].konf = false; });
 const ARR = [['arrDate','Datum','date'],['arrFlight','Číslo letu','text'],['arrDest','Destinace','text'],['sta','STA','time'],['landing','Landing time','time'],['block','Block time (vypnutí motorů)','time']];
 const DEP = [['depDate','Datum','date'],['depFlight','Číslo letu','text'],['depDest','Destinace','text'],['std','STD','time'],['offblock','Off block time','time'],['takeoff','Take off time','time']];
-const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = 5;
+const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = Infinity;
 
 /* ---------- Pomocné ---------- */
 function lsGet(k, d){ try{ return JSON.parse(localStorage.getItem(k)) || d; }catch(e){ return d; } }
