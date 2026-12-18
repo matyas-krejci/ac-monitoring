@@ -100,6 +100,7 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;displa
 .act.miss .runlbl{display:inline-block;background:var(--bad)}
 .single{grid-column:1/-1}
 textarea.req{border-color:var(--bad);background:#fff5f4}
+#app.home button.pri{background:var(--pri)}
 .hidden{display:none!important}
 body.locked .tfield button,body.locked .noedit{display:none!important}
 body.locked .sig{pointer-events:none}
@@ -402,7 +403,7 @@ function recCard(r, done){
   </div>`;
 }
 function home(){
-  cur = null; document.body.classList.remove('locked');
+  cur = null; document.body.classList.remove('locked'); $('#app').classList.add('home');
   if(location.hash) clearHash();
   purge();
   $('#title').textContent = 'A/C Monitoring';
@@ -432,6 +433,7 @@ function field([k,l,type], r){
 }
 function openRec(id){
   const r = db.find(x=>x.id===id); if(!r) return home();
+  $('#app').classList.remove('home');
   cur = r; try{ if(location.hash.slice(1) !== id) location.hash = id; }catch(e){}
   if(r.f.notes){ r.notes = r.notes || []; r.notes.push({id:newId(), t:'gen', x:r.f.notes}); delete r.f.notes; save(); }
   const t = TEMPLATES[r.tpl], L = locked(r), A = r.a;
