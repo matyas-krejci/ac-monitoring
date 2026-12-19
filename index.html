@@ -17,7 +17,8 @@ main{max-width:1100px;margin:0 auto;padding:12px 12px 120px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
 .grid{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
-@media(min-width:700px){.grid.g3{grid-template-columns:repeat(3,1fr)}.grid.g6{grid-template-columns:repeat(6,1fr)}}
+@media(min-width:700px){.grid.g3{grid-template-columns:repeat(3,1fr)}.grid.g6{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1150px){.grid.g6{grid-template-columns:repeat(6,1fr)}}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);font-weight:600}
 input,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;width:100%;min-height:44px}
 input:focus,textarea:focus{outline:2px solid var(--acc);border-color:transparent}
@@ -110,6 +111,7 @@ header .tz.tzsw{display:flex;align-items:center;gap:6px;background:transparent;p
 .sw.on i{left:21px}.sw.dis{opacity:.5}
 .modal button.pri{background:var(--pri)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--pri);border-color:transparent}
+input[data-k="f.imat"],input[data-k="f.arrFlight"],input[data-k="f.depFlight"],input[data-k="f.arrDest"],input[data-k="f.depDest"],input[data-k="f.gate"],input[data-k="f.stoj"],#plFn,#plGate{text-transform:uppercase}
 .hidden{display:none!important}
 body.locked .tfield button,body.locked .noedit{display:none!important}
 body.locked .sig{pointer-events:none}
@@ -202,7 +204,7 @@ TEMPLATES.g2 = {name:'Jiná společnost', sub:'Checklist A/C', tz:'utc', konf:fa
 const recName = r => TEMPLATES[r.tpl].generic ? (r.f.airline || 'Jiná společnost') : TEMPLATES[r.tpl].name;
 TEMPLATES.g.name = 'Jiná společnost';
 ['klm','af','sw'].forEach(k=>{ TEMPLATES[k].acts = TEMPLATES.g.acts; TEMPLATES[k].standPos = true; TEMPLATES[k].konf = false; });
-const ARR = [['arrDate','Datum','date'],['arrFlight','Číslo letu','text'],['arrDest','Destinace','text'],['sta','STA','time'],['landing','Landing time','time'],['block','Block time (vypnutí motorů)','time']];
+const ARR = [['arrDate','Datum','date'],['arrFlight','Číslo letu','text'],['arrDest','Destinace','text'],['sta','STA','time'],['landing','Landing time','time'],['block','Block time','time']];
 const DEP = [['depDate','Datum','date'],['depFlight','Číslo letu','text'],['depDest','Destinace','text'],['std','STD','time'],['offblock','Off block time','time'],['takeoff','Take off time','time']];
 const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = Infinity;
 
@@ -551,6 +553,7 @@ function openRec(id){
   if(L) document.querySelectorAll('#app input, #app textarea').forEach(el=>el.disabled=true);
   refreshProgress(); window.scrollTo(0,0);
 }
+const UPPER = ['f.imat','f.arrFlight','f.depFlight','f.arrDest','f.depDest','f.gate','f.stoj','f.airline'];
 function setVal(path, val){
   const p = path.split('.');
   if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val);
@@ -559,6 +562,7 @@ function setVal(path, val){
 }
 document.addEventListener('input', e=>{
   const k = e.target.dataset.k; if(!k || !cur || locked(cur)) return;
+  if(UPPER.includes(k) && e.target.value !== e.target.value.toUpperCase()){ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); try{ e.target.setSelectionRange(p,p); }catch(_){} }
   setVal(k, e.target.value);
   const tfEl = e.target.closest('.tfield'); if(tfEl && e.target.type==='time') tfEl.classList.toggle('filled', !!e.target.value);
   if(k.startsWith('a.')) refreshProgress();
