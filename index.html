@@ -112,6 +112,8 @@ header .tz.tzsw{display:flex;align-items:center;gap:6px;background:transparent;p
 .modal button.pri{background:var(--pri)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--pri);border-color:transparent}
 input[data-k="f.imat"],input[data-k="f.arrFlight"],input[data-k="f.depFlight"],input[data-k="f.arrDest"],input[data-k="f.depDest"],input[data-k="f.gate"],input[data-k="f.stoj"],#plFn,#plGate{text-transform:uppercase}
+.aphint{font-size:11px;color:var(--mut);font-weight:600;min-height:14px;margin-top:2px}.aphint.err{color:var(--bad)}
+input.bad{border-color:var(--bad)!important;background:#fff5f4}
 .hidden{display:none!important}
 body.locked .tfield button,body.locked .noedit{display:none!important}
 body.locked .sig{pointer-events:none}
@@ -480,7 +482,7 @@ function home(){
     ${act.length < MAX_PLAN ? '<button class="pri" style="width:100%;min-height:54px;font-size:17px;margin-bottom:10px" onclick="openAdd()">Přidat let</button>' : ''}
     <button style="width:100%;min-height:46px;margin-bottom:6px" onclick="blankPDF()">Prázdný checklist (PDF)</button>
     ${act.length || openCustom.length ? `<div class="sec">Nadcházející lety</div>${act.map(planCard).join('')}${openCustom.map(r=>recCard(r,false)).join('')}` : ''}
-    ${done.length ? `<div class="sec"><span style="flex:1">Ukončené lety</span><button class="mini" style="background:#e7f0fd;color:var(--acc)" onclick="shareAll()">Sdílet vše</button></div>${done.map(r=>recCard(r,true)).join('')}
+    ${done.length ? `<div class="sec"><span style="flex:1">Ukončené lety</span><button class="mini" style="background:#e7f0fd;color:var(--acc);margin-right:6px" onclick="pdfAll()">PDF vše</button><button class="mini" style="background:#e7f0fd;color:var(--acc)" onclick="shareAll()">Sdílet vše</button></div>${done.map(r=>recCard(r,true)).join('')}
       <p class="hint" style="text-align:center">Ukončené lety se o půlnoci automaticky smažou.</p>` : ''}`;
 }
 
@@ -531,7 +533,7 @@ function openRec(id){
         <label class="f">Imatrikulace<input data-k="f.imat" value="${esc(r.f.imat)}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
         ${t.konf?`<label class="f">Konfigurace<input data-k="f.konf" value="${esc(r.f.konf)}"></label>`:''}
         <label class="f">Gate<input data-k="f.gate" value="${esc(r.f.gate)}" autocapitalize="characters" autocomplete="off" maxlength="3"></label>
-        <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off"></label>
+        <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off"></label>
         ${t.standPos?`<label class="f">Přistavení A/C na stojánku${tf('f.standPos', r.f.standPos)}</label>`:''}
       </div>
 
@@ -565,15 +567,16 @@ function openRec(id){
     ${r.closed && !r.shared ? `<div class="card closed">Let ukončen: <b>${stamp(r.closed, tzOf(r))}</b></div>` : ''}`;
   if(L) document.querySelectorAll('#app input, #app textarea').forEach(el=>el.disabled=true);
   refreshProgress(); window.scrollTo(0,0);
+  document.querySelectorAll('[data-k="f.arrDest"],[data-k="f.depDest"]').forEach(el=>{ if(el.value) checkDest(el); });
 }
 const UPPER = ['f.airline'];
 const deacc = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const SAN = {
   fn: v => deacc(v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7),
   gate: v => { v = deacc(v).toUpperCase().replace(/[^A-Z0-9]/g,''); const i = v.search(/[A-Z]/); if(i<0) return ''; return v[i] + v.slice(i+1).replace(/\D/g,'').slice(0,2); },
-  stoj: v => String(v||'').replace(/\D/g,'').slice(0,2),
+  stoj: v => String(v||'').replace(/\D/g,'').slice(0,3),
   dest: v => deacc(v).toUpperCase().replace(/[^A-Z]/g,'').slice(0,4),
-  imat: v => deacc(v).toUpperCase().replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D_]/g,'-').replace(/[^A-Z-]/g,''),
+  imat: v => deacc(v).toUpperCase().replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D_]/g,'-').replace(/[^A-Z0-9-]/g,''),
   name: v => String(v||'')
 };
 const SAN_MAP = {'f.arrFlight':'fn','f.depFlight':'fn','f.gate':'gate','f.stoj':'stoj','f.arrDest':'dest','f.depDest':'dest','f.imat':'imat'};
@@ -592,7 +595,7 @@ document.addEventListener('input', e=>{
   setVal(k, e.target.value);
   const tfEl = e.target.closest('.tfield'); if(tfEl && e.target.type==='time') tfEl.classList.toggle('filled', !!e.target.value);
   if(k.startsWith('a.')) refreshProgress();
-  if(k==='f.delay' || k==='f.delayReason'){ const rs = document.querySelector('[data-k="f.delayReason"]'); if(rs) rs.classList.toggle('req', Number(cur.f.delay) > 0 && !String(cur.f.delayReason||'').trim()); }
+  if(k==='f.arrDest' || k==='f.depDest') checkDest(e.target);
 });
 document.addEventListener('click', async e=>{
   const k = e.target.dataset.now; if(!k || !cur || locked(cur)) return;
@@ -649,6 +652,16 @@ async function delNote(id){
   if(locked(cur) || !(await ask('Smazat poznámku?','Smazat'))) return;
   cur.notes = (cur.notes||[]).filter(n=>n.id!==id); cur.updated = Date.now(); save(); rerender();
 }
+let apLoad = null;
+function airports(){ if(!apLoad) apLoad = loadScript('airports.js', ()=>window.AIRPORTS).catch(()=>{ apLoad = null; }); return apLoad; }
+function apName(code){ if(!window.AIRPORTS) return null; if(code.length===3) return window.AIRPORTS[code] || null; const x = window.AIRPORTS_ICAO[code]; return x ? (window.AIRPORTS[x] || x) : null; }
+async function checkDest(el){
+  await airports();
+  const v = el.value, hint = el.parentElement.querySelector('.aphint') || (()=>{ const d = document.createElement('div'); d.className = 'aphint'; el.parentElement.appendChild(d); return d; })();
+  if(v.length < 3 || !window.AIRPORTS){ el.classList.remove('bad'); hint.textContent = ''; return; }
+  const n = apName(v);
+  el.classList.toggle('bad', !n); hint.textContent = n ? n : 'Neznámý kód letiště'; hint.classList.toggle('err', !n);
+}
 function setTwo(on){ if(locked(cur)) return; cur.f.two = !!on; if(!on) cur.f.by2 = ''; cur.updated = Date.now(); save(); rerender(); if(on) setTimeout(()=>{ const el=document.querySelector('[data-k="f.by2"]'); if(el) el.focus(); },50); }
 function rerender(){ const y = window.scrollY; openRec(cur.id); window.scrollTo(0, y); }
 async function toggleTz(){
@@ -691,7 +704,6 @@ function signPad(name, i, n){
 async function endFlight(){
   if(locked(cur)) return;
   if(!clean(cur.f.by)){ toast('Nejdřív vyplň jméno zapisovatele'); const el = document.querySelector('[data-k="f.by"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
-  if(Number(cur.f.delay) > 0 && !String(cur.f.delayReason||'').trim()){ toast('Při zpoždění vyplň důvod zpoždění'); const el = document.querySelector('[data-k="f.delayReason"]'); if(el){ el.classList.add('req'); el.scrollIntoView({block:'center'}); el.focus(); } return; }
   const noStart = TEMPLATES[cur.tpl].acts.filter(a=>!a.noEnd && (cur.a[a.id]||{}).e && !(cur.a[a.id]||{}).s);
   if(noStart.length){ toast('Chybí začátek: '+noStart.map(a=>a.l).join(', ')); const el = document.querySelector(`[data-act="${noStart[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
   const run = running(cur);
@@ -839,6 +851,25 @@ function sheet(r){
       return `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${th('Zapisovatel','34%')}${th('Podpis','33%')}${th('Ukončení záznamu')}</tr>
       ${rows.map((x,i)=>`<tr>${td(e(x[0]),'text-align:center;font-weight:700;height:40px')}${td(img(x[1]),'text-align:center;height:40px')}${i===0?`<td rowspan="${rows.length}" style="${B}text-align:center;font-weight:700">${r.closed?stamp(r.closed,tzOf(r)):''}</td>`:''}</tr>`).join('')}</table>`; })()}
   </div>`;
+}
+async function pdfAll(){
+  const recs = db.filter(locked).sort((a,b)=>(a.closed||0)-(b.closed||0)); if(!recs.length) return;
+  toast('Připravuji PDF ('+recs.length+')…');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:750px;background:#fff;z-index:-1;pointer-events:none';
+  box.innerHTML = recs.map(r=>sheet(r)).join(''); document.body.appendChild(box);
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', ()=>window.html2pdf);
+    const opt = {margin:[8,8,8,8], filename:`checklisty_${today('local')}.pdf`, image:{type:'jpeg',quality:0.9},
+      html2canvas:{scale:2, scrollX:0, scrollY:0, x:0, y:0, width:750, windowWidth:750, backgroundColor:'#ffffff'},
+      jsPDF:{unit:'mm', format:'a4', orientation:'portrait'}};
+    const els = [...box.children];
+    let w = html2pdf().set(opt).from(els[0]).toPdf();
+    for(const el of els.slice(1)) w = w.get('pdf').then(pdf=>{ pdf.addPage(); }).from(el).toContainer().toCanvas().toPdf();
+    await w.save();
+    toast('PDF staženo');
+  }catch(err){ toast('PDF se nepodařilo vytvořit'); }
+  finally{ box.remove(); }
 }
 function blankPDF(){ exportPDF({tpl:'g', tz:'local', f:{}, a:{}, notes:[], closed:null, blank:true, day:''}, 'checklist_AC_prazdny.pdf'); }
 async function exportPDF(rec, fname){
