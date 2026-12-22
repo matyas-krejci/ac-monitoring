@@ -78,7 +78,7 @@ button.danger{background:#fde8e6;color:var(--bad)}
 .modal p{margin:0 0 16px;font-weight:600}.modal .row button{flex:1}
 .modal h3{margin:0 0 10px;font-size:17px}
 .qr{background:#fff;padding:6px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
-.qr svg{width:100%;height:auto;display:block}
+.qr svg{width:100%;height:auto;display:block;background:#fff}
 .modal textarea{font-size:12px;min-height:90px;margin-bottom:10px}
 .act.skip{padding:8px 0}.act.skip > :not(.name){display:none}.act.skip .name{color:var(--mut);font-weight:600}
 .act.skip .name .dot{background:#b3bcc7}
@@ -129,7 +129,7 @@ body.pdf .card{box-shadow:none;border:1px solid #bbb}
 <main id="app"></main>
 <div class="bar hidden" id="bar">
   <button onclick="showQR([cur.id])">QR</button>
-  <button onclick="exportPDF()">PDF</button>
+  <button onclick="exportPDF(cur)">PDF</button>
   <button class="danger" onclick="delRec()">Smazat</button>
 </div>
 <div class="toast" id="toast"></div>
@@ -181,7 +181,7 @@ const TEMPLATES = {
 };
 TEMPLATES.g = {name:'Vlastní checklist', sub:'Checklist A/C', tz:'local', konf:false, standPos:true, generic:true, union:true, acts:[
   {id:'priprava', l:'Příprava na linku', noEnd:true},
-  {id:'most', l:'Přistavení nástupního mostu'},
+  {id:'most', l:'Přistavení nástupního mostu', noEnd:true},
   {id:'vystup', l:'Výstup cestujících'},
   {id:'vyklad', l:'Vyložení nákladu z A/C'},
   {id:'wc', l:'Obsluha WC a vody'},
@@ -210,7 +210,7 @@ const KEY = 'acm.records.v1', PKEY = 'acm.plan.v1', HOME = 'PRG', MAX_PLAN = Inf
 
 /* ---------- Pomocné ---------- */
 function lsGet(k, d){ try{ return JSON.parse(localStorage.getItem(k)) || d; }catch(e){ return d; } }
-function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ setTimeout(()=>toast('Pozor: úložiště je plné, záznam se neuložil!'),0); return false; } }
 let db = lsGet(KEY, []), plan = lsGet(PKEY, []), cur = null, planAir = 'klm', filled = 0;
 const save = () => lsSet(KEY, db), savePlan = () => lsSet(PKEY, plan);
 const $ = s => document.querySelector(s);
@@ -387,16 +387,21 @@ function customRec(tpl){ closeQR(); const r = newRec(tpl); openRec(r.id); }
 function openAdd(){
   if(activePlan().length >= MAX_PLAN) return;
   $('#qrBox').innerHTML = `<h3>Přidat let</h3>
-    <div class="grid"><label class="f">Číslo letu<input id="plFn" autocapitalize="characters"></label>
-    <label class="f">Gate<input id="plGate" autocapitalize="characters"></label>
+    <div class="grid"><label class="f">Číslo letu<input id="plFn" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="7" oninput="sanInput(this,'fn')"></label>
+    <label class="f">Gate<input id="plGate" autocapitalize="characters" autocomplete="off" maxlength="3" oninput="sanInput(this,'gate')"></label>
     <label class="f" style="grid-column:1/-1">Čas odletu (STD)<input id="plStd" type="time"></label></div>
-    <div class="row" style="margin-top:12px"><button onclick="closeQR()">Zrušit</button><button class="pri" onclick="addPlan()">Přidat let</button></div>`;
+    <div class="row" style="margin-top:12px"><button onclick="closeQR()">Zrušit</button><button class="pri" id="plAdd" onclick="addPlan()">Přidat let</button></div>`;
   $('#qrModal').classList.remove('hidden');
   setTimeout(()=>$('#plFn').focus(), 50);
 }
+let adding = false;
 async function addPlan(){
-  if(activePlan().length >= MAX_PLAN) return;
-  const fn = norm($('#plFn').value), gate = clean($('#plGate').value), std = $('#plStd').value;
+  if(adding || activePlan().length >= MAX_PLAN) return;
+  adding = true; const btn = $('#plAdd'); if(btn) btn.disabled = true;
+  try{ await addPlanInner(); } finally { adding = false; if(btn) btn.disabled = false; }
+}
+async function addPlanInner(){
+  const fn = norm(SAN.fn($('#plFn').value)), gate = SAN.gate($('#plGate').value), std = $('#plStd').value;
   if(!fn) return toast('Zadej číslo letu');
   if(plan.some(p=>p.fn===fn)) return toast('Let '+fn+' už sleduješ');
   const code = fn.slice(0,2);
@@ -435,7 +440,7 @@ function planToRec(id){
   const p = plan.find(x=>x.id===id); if(!p) return;
   const ex = db.find(r=>r.planId===id); if(ex) return openRec(ex.id);
   const r = newRec(p.tpl, p.id); cur = r;
-  r.tz = 'local'; r.f.depDate = p.date; r.f.depFlight = p.fn; if(p.std) r.f.std = p.std; filled = 0;
+  r.tz = 'local'; r.f.depDate = p.date; r.f.depFlight = p.fn; if(p.std){ r.f.std = p.std; r.a.tobt = {s: p.std}; } filled = 0;
   if(p.airline) r.f.airline = p.airline;
   if(p.raw && isDep(p.raw)) fillDep(p.raw);
   r.f.gate = p.gate || (p.raw && isDep(p.raw) ? (p.raw.departure||{}).gate || '' : '');
@@ -456,7 +461,7 @@ function planCard(p){
 }
 function recCard(r, done){
   const t = TEMPLATES[r.tpl], fn = r.f.depFlight || r.f.arrFlight || 'Bez čísla letu';
-  const st = r.shared ? '<span class="badge in">Přijato</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,tzOf(r)).split(' ').slice(1).join(' ')}</span>` : '';
+  const st = r.shared ? '<span class="badge in">Přijato</span>' : (r.imported && !r.closed) ? '<span class="badge in">Sdíleno</span>' : r.closed ? `<span class="badge end">Ukončeno ${stamp(r.closed,tzOf(r)).split(' ').slice(1).join(' ')}</span>` : '';
   return `<div class="fc">
     <div class="l1"><span class="badge">${esc(recName(r))}</span><span class="num">${esc(fn)}</span>${st}</div>
     <div class="acts"><button class="pri" onclick="openRec('${r.id}')">Checklist</button>${done?`<button class="icon" onclick="showQR(['${r.id}'])">QR</button>`:`<button class="icon danger" title="Odebrat" onclick="delOpenRec('${r.id}')">✕</button>`}</div>
@@ -473,15 +478,20 @@ function home(){
   const done = db.filter(locked).sort((a,b)=>(b.closed||b.updated)-(a.closed||a.updated));
   $('#app').innerHTML = `
     ${act.length < MAX_PLAN ? '<button class="pri" style="width:100%;min-height:54px;font-size:17px;margin-bottom:10px" onclick="openAdd()">Přidat let</button>' : ''}
+    <button style="width:100%;min-height:46px;margin-bottom:6px" onclick="blankPDF()">Prázdný checklist (PDF)</button>
     ${act.length || openCustom.length ? `<div class="sec">Nadcházející lety</div>${act.map(planCard).join('')}${openCustom.map(r=>recCard(r,false)).join('')}` : ''}
     ${done.length ? `<div class="sec"><span style="flex:1">Ukončené lety</span><button class="mini" style="background:#e7f0fd;color:var(--acc)" onclick="shareAll()">Sdílet vše</button></div>${done.map(r=>recCard(r,true)).join('')}
       <p class="hint" style="text-align:center">Ukončené lety se o půlnoci automaticky smažou.</p>` : ''}`;
 }
 
+function lastName(){
+  const own = db.filter(r=>!r.imported && r.f && r.f.by).sort((a,b)=>b.created-a.created)[0];
+  return (own && own.f.by) || lsGet('acm.name', '');
+}
 function newRec(tpl, planId){
   const t = TEMPLATES[tpl];
   const r = {id: newId(), tpl, planId: planId||null, day: today('local'), created: Date.now(), updated: Date.now(),
-    tz: 'local', f: {arrDate: today('local'), depDate: today('local'), by: lsGet('acm.name', '')}, a: {}, notes: [], closed: null};
+    tz: 'local', f: {arrDate: today('local'), depDate: today('local'), by: lastName()}, a: {}, notes: [], closed: null};
   db.push(r); save(); return r;
 }
 
@@ -489,7 +499,8 @@ function newRec(tpl, planId){
 function tf(key, val){ return `<div class="tfield ${val?'filled':''}"><input type="time" data-k="${key}" value="${esc(val)}"><button type="button" data-now="${key}">Teď</button></div>`; }
 function field([k,l,type], r){
   if(type==='time') return `<label class="f">${l}${tf('f.'+k, r.f[k])}</label>`;
-  return `<label class="f">${l}<input type="${type}" data-k="f.${k}" value="${esc(r.f[k])}" ${type==='text'?'autocapitalize="characters"':''}></label>`;
+  const ml = {arrFlight:7, depFlight:7, arrDest:4, depDest:4}[k];
+  return `<label class="f">${l}<input type="${type}" data-k="f.${k}" value="${esc(r.f[k])}" ${type==='text'?'autocapitalize="characters" autocomplete="off" spellcheck="false"':''} ${ml?`maxlength="${ml}"`:''}></label>`;
 }
 function openRec(id){
   const r = db.find(x=>x.id===id); if(!r) return home();
@@ -508,17 +519,19 @@ function openRec(id){
   $('#app').innerHTML = `${closedBox}
     ${fr24(r)}
     <div class="card">
-      <h2>Vyplňuje</h2>
-      <input data-k="f.by" value="${esc(r.f.by)}" placeholder="Jméno a příjmení">
+      <h2>Zapisovatelé</h2>
+      <input data-k="f.by" value="${esc(r.f.by)}" placeholder="Jméno a příjmení" autocomplete="off">
+      ${r.f.two ? `<div class="tfield" style="margin-top:8px"><input data-k="f.by2" value="${esc(r.f.by2)}" placeholder="Jméno a příjmení – 2. zapisovatel" autocomplete="off"><button type="button" class="noedit" style="background:#fde8e6;color:var(--bad)" onclick="setTwo(false)">Odebrat</button></div>`
+        : (L ? '' : `<button type="button" class="noedit" style="width:100%;margin-top:8px" onclick="setTwo(true)">+ Přidat druhého zapisovatele</button>`)}
     </div>
     <div class="card">
       <h2>Letadlo</h2>
       <div class="grid g3">
         ${t.generic?`<label class="f">Letecká společnost<input data-k="f.airline" value="${esc(r.f.airline)}"></label>`:''}
-        <label class="f">Imatrikulace<input data-k="f.imat" value="${esc(r.f.imat)}" autocapitalize="characters"></label>
+        <label class="f">Imatrikulace<input data-k="f.imat" value="${esc(r.f.imat)}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
         ${t.konf?`<label class="f">Konfigurace<input data-k="f.konf" value="${esc(r.f.konf)}"></label>`:''}
-        <label class="f">Gate<input data-k="f.gate" value="${esc(r.f.gate)}" autocapitalize="characters"></label>
-        <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" autocapitalize="characters"></label>
+        <label class="f">Gate<input data-k="f.gate" value="${esc(r.f.gate)}" autocapitalize="characters" autocomplete="off" maxlength="3"></label>
+        <label class="f">Stojánka<input data-k="f.stoj" value="${esc(r.f.stoj)}" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off"></label>
         ${t.standPos?`<label class="f">Přistavení A/C na stojánku${tf('f.standPos', r.f.standPos)}</label>`:''}
       </div>
 
@@ -553,15 +566,28 @@ function openRec(id){
   if(L) document.querySelectorAll('#app input, #app textarea').forEach(el=>el.disabled=true);
   refreshProgress(); window.scrollTo(0,0);
 }
-const UPPER = ['f.imat','f.arrFlight','f.depFlight','f.arrDest','f.depDest','f.gate','f.stoj','f.airline'];
+const UPPER = ['f.airline'];
+const deacc = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const SAN = {
+  fn: v => deacc(v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7),
+  gate: v => { v = deacc(v).toUpperCase().replace(/[^A-Z0-9]/g,''); const i = v.search(/[A-Z]/); if(i<0) return ''; return v[i] + v.slice(i+1).replace(/\D/g,'').slice(0,2); },
+  stoj: v => String(v||'').replace(/\D/g,'').slice(0,2),
+  dest: v => deacc(v).toUpperCase().replace(/[^A-Z]/g,'').slice(0,4),
+  imat: v => deacc(v).toUpperCase().replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D_]/g,'-').replace(/[^A-Z-]/g,''),
+  name: v => String(v||'')
+};
+const SAN_MAP = {'f.arrFlight':'fn','f.depFlight':'fn','f.gate':'gate','f.stoj':'stoj','f.arrDest':'dest','f.depDest':'dest','f.imat':'imat'};
+function sanInput(el, kind){ const v = SAN[kind](el.value); if(v !== el.value){ el.value = v; try{ el.setSelectionRange(v.length, v.length); }catch(_){} } }
 function setVal(path, val){
   const p = path.split('.');
+  if(path==='f.std'){ const t = cur.a.tobt = cur.a.tobt || {}; if(!t.s || t.s === cur.f.std){ t.s = val; const el = document.querySelector('[data-k="a.tobt.s"]'); if(el){ el.value = val; el.closest('.tfield').classList.toggle('filled', !!val); } } }
   if(p[0]==='f'){ cur.f[p[1]] = val; if(p[1]==='by') lsSet('acm.name', val);
     if((p[1]==='gate' || p[1]==='std') && cur.planId){ const pl = plan.find(x=>x.id===cur.planId); if(pl){ pl[p[1]] = p[1]==='gate' ? clean(val) : (tzOf(cur)==='utc' ? shiftTime(val, TZO()*-1) : val); savePlan(); } } } else { cur.a[p[1]] = cur.a[p[1]] || {}; cur.a[p[1]][p[2]] = val; }
   cur.updated = Date.now(); save();
 }
 document.addEventListener('input', e=>{
   const k = e.target.dataset.k; if(!k || !cur || locked(cur)) return;
+  if(SAN_MAP[k]) sanInput(e.target, SAN_MAP[k]);
   if(UPPER.includes(k) && e.target.value !== e.target.value.toUpperCase()){ const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase(); try{ e.target.setSelectionRange(p,p); }catch(_){} }
   setVal(k, e.target.value);
   const tfEl = e.target.closest('.tfield'); if(tfEl && e.target.type==='time') tfEl.classList.toggle('filled', !!e.target.value);
@@ -571,7 +597,6 @@ document.addEventListener('input', e=>{
 document.addEventListener('click', async e=>{
   const k = e.target.dataset.now; if(!k || !cur || locked(cur)) return;
   const inp = document.querySelector(`input[data-k="${k}"]`);
-  if(inp.value && !(await ask('Přepsat čas '+inp.value+' aktuálním časem?','Přepsat'))) return;
   inp.value = nowTime(tzOf(cur));
   inp.dispatchEvent(new Event('input', {bubbles:true}));
   if(navigator.vibrate) navigator.vibrate(15);
@@ -624,6 +649,7 @@ async function delNote(id){
   if(locked(cur) || !(await ask('Smazat poznámku?','Smazat'))) return;
   cur.notes = (cur.notes||[]).filter(n=>n.id!==id); cur.updated = Date.now(); save(); rerender();
 }
+function setTwo(on){ if(locked(cur)) return; cur.f.two = !!on; if(!on) cur.f.by2 = ''; cur.updated = Date.now(); save(); rerender(); if(on) setTimeout(()=>{ const el=document.querySelector('[data-k="f.by2"]'); if(el) el.focus(); },50); }
 function rerender(){ const y = window.scrollY; openRec(cur.id); window.scrollTo(0, y); }
 async function toggleTz(){
   if(!cur || locked(cur)) return;
@@ -633,16 +659,53 @@ async function toggleTz(){
   Object.values(cur.a).forEach(v=>{ if(v) Object.keys(v).forEach(k=>{ if(/^\d{2}:\d{2}$/.test(v[k]||'')) v[k] = shiftTime(v[k], mins); }); });
   cur.tz = to; cur.updated = Date.now(); save(); rerender(); toast(to==='utc' ? 'Časy v UTC' : 'Časy v místním čase');
 }
+function signPad(name, i, n){
+  return new Promise(res=>{
+    $('#qrBox').innerHTML = `<h3>Podpis ${n>1?`(${i}/${n})`:''}</h3>
+      <p style="margin:0 0 8px;font-weight:700">${esc(name)}</p>
+      <canvas id="sigC" class="sig" style="height:200px"></canvas>
+      <p class="hint" style="font-weight:400;margin:6px 0 10px">Podepiš se prstem do rámečku.</p>
+      <div class="row"><button id="sgCan">Zrušit</button><button id="sgClr">Smazat</button><button class="pri" id="sgOk">Potvrdit</button></div>`;
+    $('#qrModal').classList.remove('hidden');
+    const c = $('#sigC'), ctx = c.getContext('2d'), dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight; c.width = w*dpr; c.height = h*dpr; ctx.scale(dpr,dpr);
+    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000';
+    let drawing = false, used = false;
+    const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; };
+    c.onpointerdown = e => { e.preventDefault(); drawing = true; used = true; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); ctx.lineTo(...pos(e)); ctx.stroke(); };
+    c.onpointermove = e => { if(!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); };
+    c.onpointerup = c.onpointercancel = () => { drawing = false; };
+    $('#sgClr').onclick = () => { ctx.clearRect(0,0,w,h); used = false; };
+    $('#sgCan').onclick = () => { closeQR(); res(null); };
+    $('#sgOk').onclick = () => {
+      if(!used) return toast('Nejdřív se podepiš');
+      const o = document.createElement('canvas'); o.width = 300; o.height = Math.round(300*h/w);
+      const octx = o.getContext('2d'); octx.fillStyle = '#fff'; octx.fillRect(0,0,o.width,o.height); octx.drawImage(c,0,0,o.width,o.height);
+      const im = octx.getImageData(0,0,o.width,o.height), px = im.data;
+      for(let q=0;q<px.length;q+=4){ const v = (px[q]+px[q+1]+px[q+2])/3 < 200 ? 0 : 255; px[q]=px[q+1]=px[q+2]=v; px[q+3]=255; }
+      octx.putImageData(im,0,0);
+      closeQR(); res(o.toDataURL('image/png'));
+    };
+  });
+}
 async function endFlight(){
   if(locked(cur)) return;
-  if(!clean(cur.f.by)){ toast('Nejdřív vyplň jméno vyplňujícího'); const el = document.querySelector('[data-k="f.by"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
+  if(!clean(cur.f.by)){ toast('Nejdřív vyplň jméno zapisovatele'); const el = document.querySelector('[data-k="f.by"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
   if(Number(cur.f.delay) > 0 && !String(cur.f.delayReason||'').trim()){ toast('Při zpoždění vyplň důvod zpoždění'); const el = document.querySelector('[data-k="f.delayReason"]'); if(el){ el.classList.add('req'); el.scrollIntoView({block:'center'}); el.focus(); } return; }
   const noStart = TEMPLATES[cur.tpl].acts.filter(a=>!a.noEnd && (cur.a[a.id]||{}).e && !(cur.a[a.id]||{}).s);
   if(noStart.length){ toast('Chybí začátek: '+noStart.map(a=>a.l).join(', ')); const el = document.querySelector(`[data-act="${noStart[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
   const run = running(cur);
   if(run.length){ toast('Probíhá: '+run.map(a=>a.l).join(', ')+' – doplň konec'); const el = document.querySelector(`[data-act="${run[0].id}"]`); if(el) el.scrollIntoView({block:'center'}); return; }
+  if(cur.f.two && !clean(cur.f.by2)){ toast('Vyplň jméno 2. zapisovatele, nebo ho odeber'); const el = document.querySelector('[data-k="f.by2"]'); if(el){ el.scrollIntoView({block:'center'}); el.focus(); } return; }
   if(!(await ask('Ukončit let? Poté už nepůjde nic upravit.','Ukončit'))) return;
-  cur.closed = Date.now(); cur.updated = Date.now(); save(); openRec(cur.id);
+  const signers = [['by', cur.f.by]].concat(cur.f.two ? [['by2', cur.f.by2]] : []);
+  const sig = {};
+  for(let i=0;i<signers.length;i++){
+    const img = await signPad(signers[i][1], i+1, signers.length);
+    if(!img){ toast('Ukončení zrušeno'); return; }
+    sig[signers[i][0]] = img;
+  }
+  cur.sig = sig; cur.closed = Date.now(); cur.updated = Date.now(); save(); openRec(cur.id);
   toast('Let ukončen '+stamp(cur.closed, tzOf(cur)));
 }
 
@@ -659,13 +722,30 @@ async function decode(s){
   const json = s[0]==='z' ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(bytes);
   return JSON.parse(json);
 }
-function pack(r){
-  const f = {}; Object.entries(r.f).forEach(([k,v])=>{ if(v) f[k]=v; });
-  const a = {}; Object.entries(r.a).forEach(([id,v])=>{ const o={}; Object.entries(v||{}).forEach(([k,x])=>{ if(x) o[k]=x; }); if(Object.keys(o).length) a[id]=o; });
-  return {o:r.origin||r.id, t:r.tpl, z:tzOf(r), f, a, n:(r.notes||[]).map(x=>({t:x.t,x:x.x})), c:r.closed||0};
+const F_KEYS = ['by','by2','two','airline','imat','gate','stoj','standPos','arrDate','arrFlight','arrDest','sta','landing','block','depDate','depFlight','depDest','std','offblock','takeoff','delay','delayReason','konf'];
+const T2 = v => /^\d{2}:\d{2}$/.test(v||'') ? v.replace(':','') : (v||'');
+const T2b = v => /^\d{4}$/.test(v||'') ? v.slice(0,2)+':'+v.slice(2) : (v||'');
+const TIMEF = ['standPos','sta','landing','block','std','offblock','takeoff'];
+const trimArr = a => { while(a.length && (a[a.length-1]==='' || a[a.length-1]==null || (Array.isArray(a[a.length-1]) && !a[a.length-1].length))) a.pop(); return a; };
+function pack(r, withSig){
+  const acts = TEMPLATES[r.tpl].acts;
+  const f = trimArr(F_KEYS.map(k=>{ let v = r.f[k]; if(k==='two') return v ? 1 : ''; if((k==='arrDate'||k==='depDate') && v===r.day) return ''; return TIMEF.includes(k) ? T2(v) : (v==null ? '' : String(v)); }));
+  const a = trimArr(acts.map(x=>{ const v = r.a[x.id] || {}; const st = T2(v.s), en = T2(v.e); return en ? st+'-'+en : st; }));
+  const o = [2, r.origin||r.id, r.tpl, tzOf(r)==='utc'?1:0, r.closed ? r.closed.toString(36) : '', r.day||'', f, a, (r.notes||[]).map(n=>[n.t, n.x])];
+  if(withSig && r.sig) o.push(r.sig);
+  return trimArr(o);
 }
-async function shareUrl(ids){
-  const list = ids.map(id=>db.find(r=>r.id===id)).filter(Boolean).map(pack);
+function unpack(x){
+  if(!Array.isArray(x)) return x; // starý formát
+  const [, o, t, z, c, d, f=[], a=[], n=[], g] = x;
+  if(!TEMPLATES[t]) return null;
+  const F = {}; F_KEYS.forEach((k,i)=>{ let v = f[i]; if(v==null || v==='') v = ''; if(k==='two') v = !!v; else if(TIMEF.includes(k)) v = T2b(v); if((k==='arrDate'||k==='depDate') && !v) v = d||''; if(v!=='' ) F[k] = v; });
+  const A = {}; TEMPLATES[t].acts.forEach((x,i)=>{ const v = a[i]; if(!v) return; const [st,en] = v.split('-'); A[x.id] = {}; if(st) A[x.id].s = T2b(st); if(en) A[x.id].e = T2b(en); });
+  return {o, t, z: z ? 'utc' : 'local', f: F, a: A, n: n.map(([t2,x2])=>({t:t2, x:x2})), c: c ? parseInt(c,36) : 0, d, g};
+}
+async function shareUrl(ids, withSig){
+  let list = ids.map(id=>db.find(r=>r.id===id)).filter(Boolean).map(r=>pack(r, withSig));
+  if(list.length === 1) list = list[0];
   return location.origin + location.pathname + '#s=' + await encode(list);
 }
 async function shareLink(url, n){
@@ -676,15 +756,16 @@ async function shareLink(url, n){
 }
 let lastShare = null;
 async function showQR(ids){
-  const url = await shareUrl(ids); lastShare = {url, n: ids.length};
+  if(cur && ids.includes(cur.id)) save();
+  const url = await shareUrl(ids), full = await shareUrl(ids, true); lastShare = {url: full, n: ids.length};
   const web = /^https?:$/.test(location.protocol) && !/claudeusercontent|srcdoc/.test(location.href);
   let svg = '';
   try{
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', ()=>window.qrcode);
-    const qr = qrcode(0, 'L'); qr.addData(url); qr.make(); svg = qr.createSvgTag({cellSize:4, margin:2, scalable:true});
+    const qr = qrcode(0, 'L'); qr.addData(url); qr.make(); svg = qr.createSvgTag({cellSize:4, margin:4, scalable:true});
   }catch(e){ svg = ''; }
   $('#qrBox').innerHTML = `<h3>Sdílet ${ids.length>1?'záznamy':'checklist'}</h3>
-    ${svg ? `<div class="qr">${svg}</div><p class="hint" style="font-weight:400">Naskenuj fotoaparátem druhého telefonu – záznam se mu otevře v aplikaci.</p>` : '<p class="hint">QR kód se nepodařilo vytvořit, použij odkaz.</p>'}
+    ${svg ? `<div class="qr">${svg}</div><p class="hint" style="font-weight:400">Naskenuj fotoaparátem druhého telefonu – záznam se mu otevře v aplikaci v aktuálním stavu.${ids.some(id=>{const r=db.find(x=>x.id===id); return r && r.sig;}) ? ' Podpisy se přenesou jen přes „Sdílet odkaz“.' : ''}</p>` : '<p class="hint">Záznam je na QR kód příliš velký – použij „Sdílet odkaz“.</p>'}
     ${web ? '' : '<p class="hint" style="color:#b45309">V náhledu chatu QR kód nikam nevede – funguje až na webu (Vercel).</p>'}
     <div class="row"><button onclick="shareLink(lastShare.url, lastShare.n)">Sdílet odkaz</button><button class="pri" onclick="closeQR()">Zavřít</button></div>`;
   $('#qrModal').classList.remove('hidden');
@@ -692,19 +773,31 @@ async function showQR(ids){
 function closeQR(){ $('#qrModal').classList.add('hidden'); }
 async function shareAll(){
   const ids = db.filter(locked).map(r=>r.id); if(!ids.length) return;
-  shareLink(await shareUrl(ids), ids.length);
+  showQR(ids);
 }
-async function handleImport(){
-  const h = location.hash; if(!h.startsWith('#s=')) return false;
+async function handleImport(h){
+  h = h || location.hash; if(!h.startsWith('#s=')) return false;
+  let opened = null;
   try{
-    const list = [].concat(await decode(h.slice(3))); let n = 0;
+    const raw = await decode(h.slice(3)), list = (Array.isArray(raw) && raw[0]===2 ? [raw] : [].concat(raw)).map(unpack); let n = 0, upd = 0;
     for(const x of list){
-      if(!x || !TEMPLATES[x.t] || db.some(r=>r.origin===x.o || r.id===x.o)) continue;
-      db.push({id:newId(), origin:x.o, tpl:x.t, tz:x.z||'local', planId:null, day:today('local'), created:Date.now(), updated:Date.now(), f:x.f||{}, a:x.a||{}, notes:(x.n||[]).map(n=>({id:newId(), t:n.t, x:n.x})), closed:x.c||null, shared:true}); n++;
+      if(!x || !TEMPLATES[x.t]) continue;
+      if(db.some(r=>r.id===x.o && !r.imported)) continue; // vlastní originál
+      const rec = {id:newId(), origin:x.o, tpl:x.t, tz:x.z||'local', planId:null, day:today('local'), created:Date.now(), updated:Date.now(),
+        f:x.f||{}, a:x.a||{}, notes:(x.n||[]).map(n=>({id:newId(), t:n.t, x:n.x})), closed:x.c||null, sig:x.g||null, imported:true, shared:!!x.c};
+      const ex = db.find(r=>r.origin===x.o);
+      if(ex){
+        if(locked(ex)) continue;
+        if(!(await ask(`Let ${x.f.depFlight||x.f.arrFlight||''} už máš. Nahradit ho sdílenou verzí?`,'Nahradit'))) continue;
+        rec.id = ex.id; db[db.indexOf(ex)] = rec; upd++;
+      } else { db.push(rec); n++; }
+      opened = rec.id;
     }
-    save(); toast(n ? 'Přijato záznamů: '+n : 'Záznamy už máš uložené');
+    save(); toast(n||upd ? `Přijato: ${n+upd}` : 'Nic nového k přijetí');
+    if(list.length !== 1) opened = null;
   }catch(e){ toast('Odkaz je poškozený'); }
   clearHash();
+  if(opened){ setTimeout(()=>openRec(opened), 0); }
   return true;
 }
 
@@ -731,7 +824,7 @@ function sheet(r){
     <table style="width:100%;border-collapse:collapse"><tr>
       <td style="font-size:22px;font-weight:800;letter-spacing:.5px">${t.union ? e(f.airline||'') : e(recName(r))}</td>
       <td style="text-align:right"><div style="font-size:16px;font-weight:800">CHECKLIST A/C</div>
-      <div style="font-weight:700;margin-top:2px">${tzOf(r)==='utc'?'Všechny časy jsou v UTC':'Všechny časy jsou v místním čase - local time'}</div></td></tr></table>
+      <div style="font-weight:700;margin-top:2px">${r.blank ? 'Časy: ☐ místní (local) ☐ UTC' : tzOf(r)==='utc'?'Všechny časy jsou v UTC':'Všechny časy jsou v místním čase - local time'}</div></td></tr></table>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
       ${t.generic?th('Letecká společnost'):''}${th('Imatrikulace')}${t.konf?th('Konfigurace'):''}${th('Gate')}${th('Stojánka')}${t.standPos?th('Přistavení A/C na stojánku'):''}</tr><tr>
       ${t.generic?td(e(f.airline),'text-align:center;font-weight:700'):''}${td(e(f.imat),'text-align:center;font-weight:700')}${t.konf?td(e(f.konf),'text-align:center'):''}${td(e(f.gate),'text-align:center;font-weight:700')}${td(e(f.stoj),'text-align:center;font-weight:700')}${t.standPos?td(e(f.standPos),'text-align:center'):''}</tr></table>
@@ -741,16 +834,20 @@ function sheet(r){
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
       <td rowspan="2" style="${B}font-weight:800;background:#e9e9e9;width:18%;text-align:center">ZPOŽDĚNÍ</td>${th('minut','12%')}${th('Důvod zpoždění')}</tr>
       <tr>${td(e(f.delay),'text-align:center;font-weight:700;height:34px')}${td([e(f.delayReason), ...nfor('delay').map(x=>'<i>'+x+'</i>')].filter(Boolean).join('<br>'))}</tr></table>
-    <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${th('Zpracoval','50%')}${th('Let ukončen')}</tr>
-      <tr>${td(e(f.by),'text-align:center;font-weight:700')}${td(r.closed?stamp(r.closed,tzOf(r)):'neukončeno','text-align:center;font-weight:700')}</tr></table>
+    ${(()=>{ const sg = r.sig || {}; const rows = r.blank ? [['',''],['','']] : [[f.by,sg.by]].concat(f.two ? [[f.by2, sg.by2]] : []);
+      const img = s => s ? `<img src="${s}" style="height:34px;max-width:100%;display:block;margin:auto">` : (r.shared && r.closed ? '<span style="font-size:10px;color:#666">podepsáno na originálu</span>' : '');
+      return `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${th('Zapisovatel','34%')}${th('Podpis','33%')}${th('Ukončení záznamu')}</tr>
+      ${rows.map((x,i)=>`<tr>${td(e(x[0]),'text-align:center;font-weight:700;height:40px')}${td(img(x[1]),'text-align:center;height:40px')}${i===0?`<td rowspan="${rows.length}" style="${B}text-align:center;font-weight:700">${r.closed?stamp(r.closed,tzOf(r)):''}</td>`:''}</tr>`).join('')}</table>`; })()}
   </div>`;
 }
-async function exportPDF(){
+function blankPDF(){ exportPDF({tpl:'g', tz:'local', f:{}, a:{}, notes:[], closed:null, blank:true, day:''}, 'checklist_AC_prazdny.pdf'); }
+async function exportPDF(rec, fname){
+  rec = rec && rec.f ? rec : cur;
   toast('Připravuji PDF…');
-  const name = `checklist_${cur.tpl}_${clean(cur.f.arrFlight||cur.f.depFlight)||'let'}_${cur.day}.pdf`;
+  const name = fname || `checklist_${rec.tpl}_${clean(rec.f.depFlight||rec.f.arrFlight)||'let'}_${rec.day}.pdf`;
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:0;top:0;width:750px;background:#fff;z-index:-1;pointer-events:none';
-  box.innerHTML = sheet(cur); document.body.appendChild(box);
+  box.innerHTML = sheet(rec); document.body.appendChild(box);
   try{
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', ()=>window.html2pdf);
     await html2pdf().set({margin:[8,8,8,8], filename:name, image:{type:'jpeg',quality:0.97},
@@ -769,11 +866,11 @@ async function delRec(){
 /* ---------- Start ---------- */
 $('#backBtn').onclick = home;
 window.addEventListener('hashchange', async ()=>{
-  if(location.hash.startsWith('#s=')){ await handleImport(); return home(); }
+  if(location.hash.startsWith('#s=')){ const h = location.hash; home(); await handleImport(h); home(); return; }
   const id = location.hash.slice(1);
   if(!id && cur) home(); else if(id && (!cur || cur.id!==id)) openRec(id);
 });
-(async ()=>{ purge(); const imp = await handleImport(); const id = location.hash.slice(1); (!imp && id) ? openRec(id) : home(); })();
+(async ()=>{ purge(); if(location.hash.startsWith('#s=')){ const h = location.hash; home(); await handleImport(h); if(!cur) home(); return; } const id = location.hash.slice(1); id ? openRec(id) : home(); })();
 </script>
 </body>
 </html>
